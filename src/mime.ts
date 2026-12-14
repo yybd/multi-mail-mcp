@@ -23,6 +23,9 @@ export function encodeHeader(value: string): string {
   return chunks.map((c) => `=?UTF-8?B?${Buffer.from(c, 'utf8').toString('base64')}?=`).join('\r\n ');
 }
 
+/** RFC 2047 words on one line, for a quoted parameter, where folding is not allowed. */
+const encodedWords = (value: string) => encodeHeader(value).replace(/\r\n /g, ' ');
+
 /** "Name <a@b.c>" or "a@b.c" — encodes a non-ASCII display name. */
 export function encodeAddress(addr: string): string {
   const m = addr.match(/^\s*"?(.*?)"?\s*<([^>]+)>\s*$/);
@@ -32,8 +35,52 @@ export function encodeAddress(addr: string): string {
   return `${isAscii(name) ? `"${name.replace(/"/g, '\\"')}"` : encodeHeader(name)} <${email.trim()}>`;
 }
 
-function b64Lines(s: string): string {
-  return Buffer.from(s, 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n');
+function b64Lines(s: string | Buffer): string {
+  return (typeof s === 'string' ? Buffer.from(s, 'utf8') : s).toString('base64').replace(/.{76}/g, '$&\r\n');
+}
+
+const boundary = () => `mm_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+
+const MIME_TYPES: Record<string, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  html: 'text/html',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  zip: 'application/zip',
+};
+
+/** Content-Type for a file name, by its extension. */
+export function mimeTypeFor(filename: string): string {
+  const ext = filename.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+  return MIME_TYPES[ext] ?? 'application/octet-stream';
+}
+
+/**
+ * Content-Disposition for an attachment. ASCII names go in plain; others get RFC 2231
+ * (filename*=UTF-8''…, read by Gmail and modern clients) and an RFC 2047 filename= for
+ * older ones.
+ */
+export function attachmentDisposition(filename: string): string {
+  if (isAscii(filename) && !/["\\]/.test(filename)) return `attachment; filename="${filename}"`;
+  const star = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment;\r\n filename="${encodedWords(filename)}";\r\n filename*=UTF-8''${star}`;
+}
+
+export interface OutgoingFile {
+  filename: string;
+  data: Buffer;
+  mimeType?: string;
 }
 
 /** Turn "a@x, b@y" or ["a@x", "b@y"] into a clean list. */
@@ -70,10 +117,16 @@ export interface Outgoing {
   html?: string;
   inReplyTo?: string;
   references?: string;
+  attachments?: OutgoingFile[];
 }
 
 /** Returns the message as base64url, ready for Gmail's `raw` field. */
 export function buildRaw(m: Outgoing): string {
+  return Buffer.from(buildMessage(m), 'utf8').toString('base64url');
+}
+
+/** The whole RFC 5322 message, CRLF line endings, ASCII only. */
+export function buildMessage(m: Outgoing): string {
   const headers: string[] = [
     `From: ${encodeAddress(m.from)}`,
     `To: ${m.to.map(encodeAddress).join(', ')}`,
@@ -85,29 +138,54 @@ export function buildRaw(m: Outgoing): string {
   if (m.references) headers.push(`References: ${m.references}`);
   headers.push('MIME-Version: 1.0');
 
-  let body: string;
+  // The text (or text + HTML) part, as its own headers and body.
+  let partHeaders: string[];
+  let partBody: string;
   if (m.html) {
-    const boundary = `mm_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-    headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
-    body = [
-      `--${boundary}`,
+    const b = boundary();
+    partHeaders = [`Content-Type: multipart/alternative; boundary="${b}"`];
+    partBody = [
+      `--${b}`,
       'Content-Type: text/plain; charset="UTF-8"',
       'Content-Transfer-Encoding: base64',
       '',
       b64Lines(m.text),
-      `--${boundary}`,
+      `--${b}`,
       'Content-Type: text/html; charset="UTF-8"',
       'Content-Transfer-Encoding: base64',
       '',
       b64Lines(m.html),
-      `--${boundary}--`,
+      `--${b}--`,
       '',
     ].join('\r\n');
   } else {
-    headers.push('Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64');
-    body = b64Lines(m.text);
+    partHeaders = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64'];
+    partBody = b64Lines(m.text);
   }
-  return Buffer.from(`${headers.join('\r\n')}\r\n\r\n${body}`, 'utf8').toString('base64url');
+
+  let body: string;
+  if (m.attachments?.length) {
+    const b = boundary();
+    headers.push(`Content-Type: multipart/mixed; boundary="${b}"`);
+    const parts = [[...partHeaders, '', partBody].join('\r\n')];
+    for (const f of m.attachments) {
+      const type = f.mimeType ?? mimeTypeFor(f.filename);
+      parts.push(
+        [
+          `Content-Type: ${type};\r\n name="${encodedWords(f.filename).replace(/["\\]/g, '_')}"`,
+          `Content-Disposition: ${attachmentDisposition(f.filename)}`,
+          'Content-Transfer-Encoding: base64',
+          '',
+          b64Lines(f.data),
+        ].join('\r\n')
+      );
+    }
+    body = parts.map((p) => `--${b}\r\n${p}\r\n`).join('') + `--${b}--\r\n`;
+  } else {
+    headers.push(...partHeaders);
+    body = partBody;
+  }
+  return `${headers.join('\r\n')}\r\n\r\n${body}`;
 }
 
 // ---------- incoming ----------

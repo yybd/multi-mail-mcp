@@ -2,7 +2,7 @@
 // No Google account is needed — the Gmail calls themselves are not exercised here.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -18,8 +18,8 @@ for (const [email, alias] of [['me.work@gmail.com', 'work'], ['me.home@gmail.com
   writeFileSync(join(home, 'accounts', `${email}.json`), JSON.stringify({ email, alias, tokens: { refresh_token: 'r', ...(alias === 'home' ? { scope: 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events' } : {}) }, added: '2026-11-07' }));
 }
 
-const { buildRaw, encodeAddress, addressList, extractBody, htmlToText, safeFilename } = await import('../src/mime.js');
-const { resolveLabelIds } = await import('../src/gmail.js');
+const { buildRaw, encodeAddress, addressList, extractBody, htmlToText, safeFilename, mimeTypeFor } = await import('../src/mime.js');
+const { resolveLabelIds, resolveAttachment } = await import('../src/gmail.js');
 const { toInstant, formatInTz, mergeBusy, freeSlots } = await import('../src/calendar.js');
 const { resolveAccount } = await import('../src/config.js');
 
@@ -50,6 +50,55 @@ assert.equal(safeFilename('..\\..\\x:y?.pdf'), 'x_y_.pdf');
 assert.equal(safeFilename('.hidden'), 'hidden');
 assert.equal(safeFilename(''), 'attachment');
 console.log('✓ mime');
+
+// --- outgoing attachments: multipart/mixed, Hebrew file name, threading headers kept ---
+const docx = Buffer.alloc(5000, 7);
+const withFile = Buffer.from(
+  buildRaw({
+    from: 'me.work@gmail.com', to: ['a@b.com'], subject: 'Re: דוח', text: 'מצורף', html: '<p>מצורף</p>',
+    inReplyTo: '<x@y>', references: '<w@y> <x@y>',
+    attachments: [{ filename: 'דוח בדיקה — רחל.docx', data: docx }],
+  }),
+  'base64url'
+).toString('utf8');
+assert.ok(/^[\x00-\x7f]*$/.test(withFile), 'message is pure ASCII');
+assert.match(withFile, /^In-Reply-To: <x@y>$/m);
+assert.match(withFile, /^References: <w@y> <x@y>$/m);
+const mixed = withFile.match(/^Content-Type: multipart\/mixed; boundary="([^"]+)"$/m)![1];
+const mparts = withFile.split(`--${mixed}`);
+assert.equal(mparts.length, 4); // preamble, body, file, closing "--"
+assert.match(mparts[1], /Content-Type: multipart\/alternative/);
+const filePart = mparts[2];
+assert.match(filePart, /Content-Type: application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document;/);
+const star = filePart.match(/filename\*=UTF-8''(\S+)/)![1];
+assert.equal(decodeURIComponent(star), 'דוח בדיקה — רחל.docx');
+const fb = filePart.match(/ filename="([^"]+)"/)![1];
+assert.equal(fb.split(' ').map((w) => Buffer.from(w.slice(10, -2), 'base64').toString('utf8')).join(''), 'דוח בדיקה — רחל.docx');
+const fileB64 = filePart.split('\r\n\r\n')[1];
+assert.ok(fileB64.trim().split('\r\n').every((l) => l.length <= 76));
+assert.deepEqual(Buffer.from(fileB64.replace(/\s/g, ''), 'base64'), docx);
+assert.equal(mimeTypeFor('a.PDF'), 'application/pdf');
+assert.equal(mimeTypeFor('noext'), 'application/octet-stream');
+console.log('✓ attachments: multipart/mixed, Hebrew name (RFC 2231 + 2047), threading kept');
+
+// --- attachment folder guard ---
+const allowed = join(home, 'allowed');
+const outside = join(home, 'outside');
+mkdirSync(join(allowed, 'sub'), { recursive: true });
+mkdirSync(outside);
+writeFileSync(join(allowed, 'sub', 'דוח.docx'), 'x');
+writeFileSync(join(outside, 'secret.txt'), 's');
+symlinkSync(join(outside, 'secret.txt'), join(allowed, 'link.txt'));
+const okFile = await resolveAttachment(join(allowed, 'sub', 'דוח.docx'), [allowed]);
+assert.equal(okFile.size, 1);
+await assert.rejects(resolveAttachment(join(allowed, 'sub', 'דוח.docx'), []), /Attachments are off/);
+await assert.rejects(resolveAttachment(join(outside, 'secret.txt'), [allowed]), /outside/);
+await assert.rejects(resolveAttachment(join(allowed, '..', 'outside', 'secret.txt'), [allowed]), /outside/);
+await assert.rejects(resolveAttachment(join(allowed, 'link.txt'), [allowed]), /leads outside/);
+await assert.rejects(resolveAttachment('sub/דוח.docx', [allowed]), /absolute/);
+await assert.rejects(resolveAttachment(join(allowed, 'sub'), [allowed]), /Not a regular file/);
+await assert.rejects(resolveAttachment(join(allowed, 'nope.pdf'), [allowed]), /No such file/);
+console.log('✓ attachment guard: off when unset, ".." and symlinks refused');
 
 const labels = [{ id: 'UNREAD', name: 'UNREAD' }, { id: 'INBOX', name: 'INBOX' }, { id: 'Label_7', name: 'Projects/Acme' }];
 assert.deepEqual(resolveLabelIds(labels, ['projects/acme', 'unread', 'Label_7', 'nope']), { ids: ['Label_7', 'UNREAD', 'Label_7'], unknown: ['nope'] });
@@ -87,7 +136,7 @@ console.log('✓ account selection');
 // --- MCP over stdio ---
 const EXPECTED = ['create_draft', 'create_event', 'create_label', 'fetch', 'find_free_time', 'get_attachment', 'list_accounts', 'list_drafts', 'list_events', 'list_labels', 'modify_labels', 'read_email', 'read_thread', 'search', 'search_emails', 'send_draft', 'send_email'];
 const DRAFTS_ONLY = EXPECTED.filter((t) => !t.startsWith('send_'));
-const env = { ...process.env, MULTI_MAIL_HOME: home } as Record<string, string>;
+const env = { ...process.env, MULTI_MAIL_HOME: home, MULTI_MAIL_ATTACH_DIRS: '' } as Record<string, string>;
 const stdio = new Client({ name: 'test', version: '0' });
 await stdio.connect(new StdioClientTransport({ command: 'npx', args: ['tsx', 'src/server.ts'], env }));
 const tools = (await stdio.listTools()).tools.map((t) => t.name).sort();
@@ -116,6 +165,11 @@ for (const how of [{ args: ['tsx', 'src/main.ts', '--drafts-only'], env }, { arg
   assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), DRAFTS_ONLY);
   const acc = JSON.parse(((await c.callTool({ name: 'list_accounts', arguments: {} })).content as any)[0].text);
   assert.equal(acc.sending, 'off (drafts only)');
+  const draftTool = (await c.listTools()).tools.find((t) => t.name === 'create_draft')!;
+  assert.ok((draftTool.inputSchema.properties as any).attachments, 'create_draft takes attachments in drafts-only mode');
+  const refused = await c.callTool({ name: 'create_draft', arguments: { account: 'work', to: 'a@b.com', subject: 's', body: 'b', attachments: ['/etc/passwd'] } });
+  assert.equal(refused.isError, true);
+  assert.match((refused.content as any)[0].text, /Attachments are off/);
   await c.close();
 }
 console.log('✓ drafts-only (flag and env): no send tools');

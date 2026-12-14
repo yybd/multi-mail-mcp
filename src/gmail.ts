@@ -2,9 +2,10 @@
 
 import { gmail as gmailApi, auth, type gmail_v1 } from '@googleapis/gmail';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { HOME, hasLabelScope, listAccounts, loadClientSecrets, resolveAccount, updateTokens, type Account } from './config.js';
-import { addressList, attachmentParts, buildRaw, extractBody, header, safeFilename, type Attachment } from './mime.js';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { HOME, attachDirs, hasLabelScope, listAccounts, loadClientSecrets, resolveAccount, updateTokens, type Account } from './config.js';
+import { addressList, attachmentParts, buildMessage, extractBody, header, safeFilename, type Attachment } from './mime.js';
 
 export function oauthClient(redirectUri?: string) {
   const { clientId, clientSecret } = loadClientSecrets();
@@ -224,6 +225,64 @@ export interface Compose {
   html?: string;
   replyToMessageId?: string;
   replyAll?: boolean;
+  /** Absolute paths of files to attach; each must sit inside a folder from attachDirs(). */
+  attachments?: string[];
+}
+
+/** Gmail refuses mail whose attachments add up to more than 25 MB. */
+export const MAX_ATTACH_BYTES = 25 * 1024 * 1024;
+
+const inside = (base: string, target: string) => {
+  const rel = relative(base, target);
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
+};
+
+/**
+ * The real path of a file the model asked to attach, or an error. Only absolute paths,
+ * only regular files, and only inside one of the allowed folders once symlinks and ".."
+ * are resolved — so a link or a "../" cannot reach anything else on the machine.
+ */
+export async function resolveAttachment(p: string, dirs: string[] = attachDirs()): Promise<{ path: string; size: number }> {
+  if (dirs.length === 0) {
+    throw new Error(
+      'Attachments are off: no folder is allowed. Set MULTI_MAIL_ATTACH_DIRS (folders separated by ":"), ' +
+        `or "attach_dirs" in ${join(HOME, 'config.json')}, to the folder(s) files may be attached from.`
+    );
+  }
+  if (!isAbsolute(p)) throw new Error(`Attachment path must be absolute: ${p}`);
+  const roots: string[] = [];
+  for (const d of dirs) {
+    try {
+      roots.push(await realpath(d));
+    } catch {
+      /* a configured folder that does not exist allows nothing */
+    }
+  }
+  const asGiven = resolve(p);
+  const lexical = dirs.some((d) => inside(resolve(d), asGiven)) || roots.some((r) => inside(r, asGiven));
+  if (!lexical) throw new Error(`Refused: ${p} is outside the folders attachments may come from (${dirs.join(', ')})`);
+  let real: string;
+  try {
+    real = await realpath(asGiven);
+  } catch {
+    throw new Error(`No such file: ${p}`);
+  }
+  if (!roots.some((r) => inside(r, real))) {
+    throw new Error(`Refused: ${p} leads outside the folders attachments may come from`);
+  }
+  const st = await stat(real);
+  if (!st.isFile()) throw new Error(`Not a regular file: ${p}`);
+  return { path: real, size: st.size };
+}
+
+async function loadAttachments(paths: string[]) {
+  const found = [];
+  for (const p of paths) found.push({ asked: p, ...(await resolveAttachment(p)) });
+  const total = found.reduce((n, f) => n + f.size, 0);
+  if (total > MAX_ATTACH_BYTES) {
+    throw new Error(`Attachments total ${(total / 1048576).toFixed(1)} MB; Gmail allows 25 MB. Send fewer or smaller files.`);
+  }
+  return Promise.all(found.map(async (f) => ({ filename: basename(f.asked), data: await readFile(f.path), size: f.size })));
 }
 
 const sameAddr = (a: string, b: string) => {
@@ -231,8 +290,19 @@ const sameAddr = (a: string, b: string) => {
   return e(a) === e(b);
 };
 
-async function prepare(c: Compose): Promise<{ acc: Account; raw: string; threadId?: string; to: string[]; subject: string }> {
+interface Prepared {
+  acc: Account;
+  mime: string;
+  threadId?: string;
+  to: string[];
+  subject: string;
+  attachments: { filename: string; size: number }[];
+}
+
+async function prepare(c: Compose): Promise<Prepared> {
   const acc = resolveAccount(c.account);
+  // Files first: a refused path should fail before anything is fetched from Gmail.
+  const files = c.attachments?.length ? await loadAttachments(c.attachments) : [];
   let to = addressList(c.to);
   let cc = addressList(c.cc);
   let subject = c.subject ?? '';
@@ -271,7 +341,7 @@ async function prepare(c: Compose): Promise<{ acc: Account; raw: string; threadI
   if (to.length === 0) throw new Error('No recipient: give "to", or "reply_to_message_id" to answer a message.');
   if (!subject) throw new Error('No subject given.');
 
-  const raw = buildRaw({
+  const mime = buildMessage({
     from: acc.email,
     to,
     cc,
@@ -281,22 +351,29 @@ async function prepare(c: Compose): Promise<{ acc: Account; raw: string; threadI
     html: c.html,
     inReplyTo,
     references,
+    attachments: files,
   });
-  return { acc, raw, threadId, to: [...to, ...cc], subject };
+  const attachments = files.map((f) => ({ filename: f.filename, size: f.size }));
+  return { acc, mime, threadId, to: [...to, ...cc], subject, attachments };
 }
+
+// The message goes up as an RFC 822 media upload (up to 35 MB), not as base64 inside JSON,
+// so a message with large attachments is not refused for the size of the request.
+const media = (p: Prepared) => ({ mimeType: 'message/rfc822', body: p.mime });
+const withFiles = (p: Prepared) => (p.attachments.length ? { attachments: p.attachments } : {});
 
 export async function sendEmail(c: Compose) {
   const p = await prepare(c);
   const r = await call(p.acc, (api) =>
-    api.users.messages.send({ userId: 'me', requestBody: { raw: p.raw, threadId: p.threadId } })
+    api.users.messages.send({ userId: 'me', requestBody: { threadId: p.threadId }, media: media(p) })
   );
-  return { sent: true, account: p.acc.email, id: r.data.id, threadId: r.data.threadId, to: p.to, subject: p.subject };
+  return { sent: true, account: p.acc.email, id: r.data.id, threadId: r.data.threadId, to: p.to, subject: p.subject, ...withFiles(p) };
 }
 
 export async function createDraft(c: Compose) {
   const p = await prepare(c);
   const r = await call(p.acc, (api) =>
-    api.users.drafts.create({ userId: 'me', requestBody: { message: { raw: p.raw, threadId: p.threadId } } })
+    api.users.drafts.create({ userId: 'me', requestBody: { message: { threadId: p.threadId } }, media: media(p) })
   );
   return {
     draft: true,
@@ -305,6 +382,7 @@ export async function createDraft(c: Compose) {
     messageId: r.data.message?.id,
     to: p.to,
     subject: p.subject,
+    ...withFiles(p),
     note: 'Saved in Gmail Drafts — not sent.',
   };
 }

@@ -144,3 +144,24 @@ export function hasCalendarScope(acc: Account): boolean {
   const granted = (acc.tokens.scope ?? '').split(' ');
   return CALENDAR_SCOPES.every((s) => granted.includes(s));
 }
+
+/** Optional settings in ~/.multi-mail/config.json, read on every call like the accounts. */
+export const CONFIG_PATH = join(HOME, 'config.json');
+
+/**
+ * Folders that send_email and create_draft may attach files from: MULTI_MAIL_ATTACH_DIRS
+ * (separated by ":"), else "attach_dirs" in config.json. Empty means attachments are off.
+ */
+export function attachDirs(): string[] {
+  const env = process.env.MULTI_MAIL_ATTACH_DIRS;
+  if (env !== undefined && env.trim()) return env.split(':').map((s) => s.trim()).filter(Boolean);
+  if (!existsSync(CONFIG_PATH)) return [];
+  const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+  const dirs = cfg.attach_dirs;
+  if (dirs === undefined) return [];
+  const list = typeof dirs === 'string' ? [dirs] : dirs;
+  if (!Array.isArray(list) || !list.every((d) => typeof d === 'string')) {
+    throw new Error(`${CONFIG_PATH}: "attach_dirs" must be a folder path or a list of them`);
+  }
+  return list.map((d) => d.trim()).filter(Boolean);
+}

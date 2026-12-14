@@ -28,8 +28,8 @@ The story behind it, with the comparison and examples: **[One MCP server for eve
 | `read_email` | Returns a full message: headers, the body as text (HTML is converted), and attachment names |
 | `read_thread` | Returns a whole conversation |
 | `list_labels` | Lists a mailbox's labels and folders |
-| `create_draft` | Saves a new message or reply as a draft, without sending it |
-| `send_email` | Sends a new message or reply right away |
+| `create_draft` | Saves a new message or reply as a draft, without sending it. Can attach files ([below](#attaching-files)) |
+| `send_email` | Sends a new message or reply right away. Can attach files ([below](#attaching-files)) |
 | `list_drafts` / `send_draft` | Lists pending drafts, or sends one of them |
 | `get_attachment` | Downloads one attachment: text and PDFs come back as text, images as an image, anything else (and scanned PDFs) is saved under `~/.multi-mail/attachments` |
 | `modify_labels` | Adds or removes labels on messages or a thread: mark read or unread, archive, star, file under a label. Accounts connected with `--labels` only |
@@ -51,6 +51,21 @@ The story behind it, with the comparison and examples: **[One MCP server for eve
 **Permissions:** `gmail.readonly` and `gmail.compose` by default. The server **cannot delete** mail, move it to trash, or change settings.
 - **Calendar is opt-in per account** (`add --calendar`), which adds `calendar.readonly` and `calendar.events`. The server reads events and free/busy, and creates events on your own calendar without inviting anyone. It has no tool to change or delete an event. The calendar tools appear only when at least one account has calendar enabled. Times are read in each calendar's own time zone. If a calendar is set wrong (a new Google account often defaults to UTC), set `MULTI_MAIL_TZ=Asia/Jerusalem` or pass `time_zone` to the tool.
 - **Labels are opt-in per account** (`add --labels`), which adds `gmail.modify`. At Google's level that scope would also allow trashing mail, so the server has no trash tool and refuses the `TRASH` and `SPAM` labels.
+
+## Attaching files
+
+`create_draft` and `send_email` take `attachments`: a list of absolute paths of files on the machine the server runs on. The server reads the files itself, so the model never has to pass their contents or base64. Hebrew and other non-ASCII file names show correctly in Gmail.
+
+Attachments are **off until you name the folders they may come from**, so a message the model read cannot get it to mail out an arbitrary file:
+
+- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (folders separated by `:`), or
+- `"attach_dirs": ["/path/one", "/path/two"]` in `~/.multi-mail/config.json` (read on every call, so no restart is needed; the environment variable wins when both are set).
+
+A file is accepted only if it is a regular file inside one of these folders after symlinks and `..` are resolved. Gmail's limit of 25 MB for all attachments together is checked before anything is uploaded. Attachments work in drafts-only mode too, on drafts. `list_accounts` shows the allowed folders.
+
+```bash
+claude mcp add multi-mail -s user -e MULTI_MAIL_ATTACH_DIRS="$HOME/Documents/Outgoing" -- npx -y @yybd/multi-mail-mcp
+```
 
 ## Drafts-only mode
 
@@ -219,7 +234,7 @@ HTTP environment variables: `PORT` (default 3333), `HOST` (default `127.0.0.1`),
 npm test
 ```
 
-The tests run offline, with no Google account. They cover Hebrew/UTF-8 MIME encoding, account selection, the tool list over stdio and HTTP, and token enforcement.
+The tests run offline, with no Google account. They cover Hebrew/UTF-8 MIME encoding, outgoing attachments and the folder guard, account selection, the tool list over stdio and HTTP, and token enforcement.
 
 **Layout:**
 - `src/config.ts` — accounts and files
@@ -228,8 +243,6 @@ The tests run offline, with no Google account. They cover Hebrew/UTF-8 MIME enco
 - `src/mcp.ts` — the tools
 - `src/server.ts` / `src/http.ts` — transports
 - `src/cli.ts` — account management
-
-**Not supported yet:** attaching files to outgoing mail.
 
 ## License
 
