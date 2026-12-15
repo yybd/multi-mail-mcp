@@ -139,10 +139,12 @@ async function from(selector: string, address: string | undefined) {
   if (!pick) {
     throw new Error(`${address} is not a verified "Send mail as" address of ${acc.email}. Add it in Gmail: Settings > Accounts. It can send from:\n${choices}`);
   }
-  if (pick.email.toLowerCase() === acc.email.toLowerCase()) delete acc.from;
-  else acc.from = pick.from;
-  saveAccount(acc);
-  console.log(`${acc.email} now sends from ${senderOf(acc)}`);
+  // Read again: the call above may have stored a refreshed token.
+  const fresh = resolveAccount(acc.email);
+  if (pick.email.toLowerCase() === acc.email.toLowerCase()) delete fresh.from;
+  else fresh.from = pick.from;
+  saveAccount(fresh);
+  console.log(`${fresh.email} now sends from ${senderOf(fresh)}`);
 }
 
 async function check() {

@@ -19,7 +19,7 @@ for (const [email, alias] of [['me.work@gmail.com', 'work'], ['me.home@gmail.com
 }
 
 const { buildRaw, encodeAddress, addressList, extractBody, htmlToText, safeFilename, mimeTypeFor } = await import('../src/mime.js');
-const { resolveLabelIds, resolveAttachment } = await import('../src/gmail.js');
+const { formatSender, resolveLabelIds, resolveAttachment } = await import('../src/gmail.js');
 const { toInstant, formatInTz, mergeBusy, freeSlots } = await import('../src/calendar.js');
 const { resolveAccount, senderOf, isOwnAddress } = await import('../src/config.js');
 
@@ -181,6 +181,18 @@ const aliased = { ...plain, from: '"Support" <support@x.com>' };
 assert.equal(senderOf(aliased), '"Support" <support@x.com>');
 assert.ok(isOwnAddress(aliased, 'Support <SUPPORT@x.com>') && isOwnAddress(aliased, 'me.work@gmail.com'));
 assert.ok(!isOwnAddress(plain, 'support@x.com'));
+// an address inside someone's display name is not their address
+assert.ok(!isOwnAddress(plain, '"Me <me.work@gmail.com>" <other@y.com>'));
+assert.equal(formatSender('a@x.com', ''), 'a@x.com');
+assert.equal(encodeAddress(formatSender('a@x.com', 'Smith, Jo "JJ" (x)')), '"Smith, Jo \\"JJ\\" (x)" <a@x.com>');
+assert.equal(encodeAddress(formatSender('a@x.com', 'Evil\r\nBcc: <b@y.com>')), '"EvilBcc: b@y.com" <a@x.com>');
+const hebrewName = 'ד"ר כהן, חברה לדוגמה בע"מ';
+const hebrewFrom = encodeAddress(formatSender('a@x.com', hebrewName));
+assert.ok(hebrewFrom.endsWith(' <a@x.com>') && /^[\x20-\x7e\r\n]*$/.test(hebrewFrom));
+assert.equal(
+  [...hebrewFrom.matchAll(/=\?UTF-8\?B\?(.*?)\?=/g)].map((m) => Buffer.from(m[1], 'base64').toString('utf8')).join(''),
+  hebrewName
+);
 console.log('✓ sender: the mailbox by default, else its "from"; both count as own');
 
 // --- MCP over HTTP ---

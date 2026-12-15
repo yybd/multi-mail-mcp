@@ -143,11 +143,12 @@ export function senderOf(acc: Account): string {
   return acc.from ?? acc.email;
 }
 
-const bare = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
+/** The address alone, lower case: "Name <A@b.com>" gives "a@b.com". The last <…> counts, since a name may hold one too. */
+export const bareAddress = (s: string) => (s.match(/<([^<>]+)>\s*$/)?.[1] ?? s).trim().toLowerCase();
 
 /** Whether an address is this account's own: the mailbox, or the address it sends from. */
 export function isOwnAddress(acc: Account, address: string): boolean {
-  return [acc.email, senderOf(acc)].some((own) => bare(own) === bare(address));
+  return [acc.email, senderOf(acc)].some((own) => bareAddress(own) === bareAddress(address));
 }
 
 export function hasLabelScope(acc: Account): boolean {

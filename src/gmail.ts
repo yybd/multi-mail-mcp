@@ -4,7 +4,7 @@ import { gmail as gmailApi, auth, type gmail_v1 } from '@googleapis/gmail';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { HOME, attachDirs, hasLabelScope, isOwnAddress, listAccounts, loadClientSecrets, resolveAccount, senderOf, updateTokens, type Account } from './config.js';
+import { HOME, attachDirs, bareAddress, hasLabelScope, isOwnAddress, listAccounts, loadClientSecrets, resolveAccount, senderOf, updateTokens, type Account } from './config.js';
 import { addressList, attachmentParts, buildMessage, extractBody, header, safeFilename, type Attachment } from './mime.js';
 
 export function oauthClient(redirectUri?: string) {
@@ -285,10 +285,7 @@ async function loadAttachments(paths: string[]) {
   return Promise.all(found.map(async (f) => ({ filename: basename(f.asked), data: await readFile(f.path), size: f.size })));
 }
 
-const sameAddr = (a: string, b: string) => {
-  const e = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
-  return e(a) === e(b);
-};
+const sameAddr = (a: string, b: string) => bareAddress(a) === bareAddress(b);
 
 interface Prepared {
   acc: Account;
@@ -393,10 +390,13 @@ export async function sendAsAddresses(acc: Account): Promise<{ email: string; fr
   const r = await call(acc, (api) => api.users.settings.sendAs.list({ userId: 'me' }));
   return (r.data.sendAs ?? [])
     .filter((s) => s.sendAsEmail && (s.isPrimary || s.verificationStatus === 'accepted'))
-    .map((s) => {
-      const name = (s.displayName ?? '').replace(/["\\\r\n]/g, '').trim();
-      return { email: s.sendAsEmail!, from: name ? `"${name}" <${s.sendAsEmail}>` : s.sendAsEmail! };
-    });
+    .map((s) => ({ email: s.sendAsEmail!, from: formatSender(s.sendAsEmail!, s.displayName) }));
+}
+
+/** "Name" <a@b.com>, as encodeAddress reads it. Quotes inside the name stay: Hebrew needs them (בע"מ, ד"ר). */
+export function formatSender(email: string, displayName?: string | null): string {
+  const name = (displayName ?? '').replace(/[\\<>\r\n]/g, '').trim();
+  return name ? `"${name}" <${email}>` : email;
 }
 
 export async function listDrafts(accountSel: string | undefined, maxResults: number) {

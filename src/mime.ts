@@ -28,7 +28,7 @@ const encodedWords = (value: string) => encodeHeader(value).replace(/\r\n /g, ' 
 
 /** "Name <a@b.c>" or "a@b.c" — encodes a non-ASCII display name. */
 export function encodeAddress(addr: string): string {
-  const m = addr.match(/^\s*"?(.*?)"?\s*<([^>]+)>\s*$/);
+  const m = addr.match(/^\s*"?(.*?)"?\s*<([^<>]+)>\s*$/);
   if (!m) return addr.trim();
   const [, name, email] = m;
   if (!name) return email.trim();
