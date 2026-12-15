@@ -43,6 +43,8 @@ export interface StoredTokens {
 export interface Account {
   email: string;
   alias?: string;
+  /** Who outgoing mail is from, when not the mailbox itself: a verified Gmail "Send mail as" address. */
+  from?: string;
   tokens: StoredTokens;
   added: string;
 }
@@ -134,6 +136,18 @@ export function resolveAccount(selector?: string): Account {
   const byLocal = accounts.filter((a) => a.email.toLowerCase().split('@')[0] === sel);
   if (byLocal.length === 1) return byLocal[0];
   throw new Error(`Unknown account "${selector}". Accounts: ${names}`);
+}
+
+/** The From of everything written from this account: "a@b.com" or "Name <a@b.com>". */
+export function senderOf(acc: Account): string {
+  return acc.from ?? acc.email;
+}
+
+const bare = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
+
+/** Whether an address is this account's own: the mailbox, or the address it sends from. */
+export function isOwnAddress(acc: Account, address: string): boolean {
+  return [acc.email, senderOf(acc)].some((own) => bare(own) === bare(address));
 }
 
 export function hasLabelScope(acc: Account): boolean {

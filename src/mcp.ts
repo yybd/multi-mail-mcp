@@ -2,7 +2,7 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { attachDirs, hasCalendarScope, hasLabelScope, listAccounts } from './config.js';
+import { attachDirs, hasCalendarScope, hasLabelScope, listAccounts, senderOf } from './config.js';
 import { createEvent, findFreeTime, listEvents } from './calendar.js';
 import {
   createDraft,
@@ -77,12 +77,12 @@ export function buildServer(): McpServer {
     {
       title: 'List mail accounts',
       description:
-        'List the Gmail accounts this server can use. Call it first when the user has not said which mailbox, or to learn the aliases to pass as "account" to every other tool. Returns each account\'s email, alias, and whether labels and calendar are enabled for it, the default account if one is set, whether sending is enabled or the server is in drafts-only mode, and the folders files may be attached from (empty: attachments are off). Takes no input and changes nothing.',
+        'List the Gmail accounts this server can use. Call it first when the user has not said which mailbox, or to learn the aliases to pass as "account" to every other tool. Returns each account\'s email, alias, the address its outgoing mail is from, and whether labels and calendar are enabled for it, the default account if one is set, whether sending is enabled or the server is in drafts-only mode, and the folders files may be attached from (empty: attachments are off). Takes no input and changes nothing.',
       inputSchema: {},
       annotations: READ,
     },
     tool(async () => ({
-      accounts: listAccounts().map((a) => ({ email: a.email, alias: a.alias ?? null, labels: hasLabelScope(a), calendar: hasCalendarScope(a) })),
+      accounts: listAccounts().map((a) => ({ email: a.email, alias: a.alias ?? null, from: senderOf(a), labels: hasLabelScope(a), calendar: hasCalendarScope(a) })),
       default: process.env.MULTI_MAIL_DEFAULT ?? null,
       sending: canSend ? 'enabled' : 'off (drafts only)',
       attach_dirs: attachDirs(),

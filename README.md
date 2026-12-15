@@ -167,6 +167,7 @@ Each `add` opens a browser where you pick a Google account and approve access.
 - `npx -y @yybd/multi-mail-mcp list` lists the connected accounts.
 - `check` verifies every account still has access.
 - `alias <account> <name>` sets or changes an alias. The account can be its current alias, its address, or the part before `@`. For example, `npx -y @yybd/multi-mail-mcp alias tech work` renames `tech` to `work`, and it takes effect immediately, without a restart.
+- `from <account> <address>` sets the address that account's outgoing mail is from, for new messages, replies and drafts. It has to be verified in Gmail under **Settings → Accounts → Send mail as**. For example, `from work support@example.com`. Without an address it lists the ones you can use, and giving the mailbox's own address goes back to it.
 - `remove <account>` disconnects an account.
 - `add <account> --calendar` reconnects an account with Google Calendar. This needs the **Google Calendar API** enabled in the same Cloud project as the Gmail API (step 2 of the OAuth setup). The flags combine, for example `add work --labels --calendar`.
 - `add <account> --labels` reconnects an account with label permission (needed for `modify_labels` and `create_label`). Running `add` again without `--labels` takes it away.

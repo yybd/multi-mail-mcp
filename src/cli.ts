@@ -4,6 +4,7 @@
 //   list                         connected accounts
 //   check                        verify every account still has access
 //   alias <account> <name>       set or change an account's alias
+//   from <account> [address]     the address outgoing mail is from
 //   remove <account>             disconnect (deletes the local token; revoke at myaccount.google.com too)
 //   token                        print a fresh random MCP_AUTH_TOKEN for the HTTP server
 
@@ -26,9 +27,10 @@ import {
   removeAccount,
   resolveAccount,
   saveAccount,
+  senderOf,
   type Account,
 } from './config.js';
-import { getProfile, oauthClient } from './gmail.js';
+import { getProfile, oauthClient, sendAsAddresses } from './gmail.js';
 
 function openBrowser(url: string) {
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
@@ -119,11 +121,28 @@ async function add(hint: string | undefined, alias: string | undefined, labels: 
   const acc: Account = {
     email,
     alias: alias ?? prev?.alias,
+    ...(prev?.from ? { from: prev.from } : {}),
     tokens,
     added: prev?.added ?? new Date().toISOString(),
   };
   saveAccount(acc);
   console.log(`${prev ? 'Reconnected' : 'Connected'} ${email}${acc.alias ? ` (alias: ${acc.alias})` : ''}${labels ? ', labels enabled' : ''}${calendar ? ', calendar enabled' : ''} — ${profile.messagesTotal} messages.`);
+}
+
+/** Show or set the address outgoing mail is from. Gmail replaces a From it has not verified, so only those are taken. */
+async function from(selector: string, address: string | undefined) {
+  const acc = resolveAccount(selector);
+  const allowed = await sendAsAddresses(acc);
+  const choices = allowed.map((a) => `  ${a.from}`).join('\n');
+  if (!address) return console.log(`${acc.email} sends from ${senderOf(acc)}\nIt can send from:\n${choices}`);
+  const pick = allowed.find((a) => a.email.toLowerCase() === address.toLowerCase());
+  if (!pick) {
+    throw new Error(`${address} is not a verified "Send mail as" address of ${acc.email}. Add it in Gmail: Settings > Accounts. It can send from:\n${choices}`);
+  }
+  if (pick.email.toLowerCase() === acc.email.toLowerCase()) delete acc.from;
+  else acc.from = pick.from;
+  saveAccount(acc);
+  console.log(`${acc.email} now sends from ${senderOf(acc)}`);
 }
 
 async function check() {
@@ -142,7 +161,7 @@ async function check() {
 function list() {
   const accounts = listAccounts();
   if (!accounts.length) return console.log(`No accounts connected yet. Run: npx -y @yybd/multi-mail-mcp add\n(credentials: ${CREDENTIALS_PATH})`);
-  for (const a of accounts) console.log(`${a.email}${a.alias ? `  alias=${a.alias}` : ''}${hasLabelScope(a) ? '  labels' : ''}${hasCalendarScope(a) ? '  calendar' : ''}  added=${a.added.slice(0, 10)}`);
+  for (const a of accounts) console.log(`${a.email}${a.alias ? `  alias=${a.alias}` : ''}${a.from ? `  from=${a.from}` : ''}${hasLabelScope(a) ? '  labels' : ''}${hasCalendarScope(a) ? '  calendar' : ''}  added=${a.added.slice(0, 10)}`);
   console.log(`\n${accounts.length} account(s) in ${ACCOUNTS_DIR}`);
 }
 
@@ -162,6 +181,8 @@ Usage: npx -y @yybd/multi-mail-mcp [command]
   list                         list connected accounts
   check                        verify every account still has access
   alias <account> <name>       set or change an alias ("work", "home"…)
+  from <account> [address]     set the address outgoing mail is from (one verified in Gmail
+                               under "Send mail as"); without an address, list them
   remove <account>             disconnect an account
   token                        generate an MCP_AUTH_TOKEN for HTTP mode
 
@@ -211,6 +232,11 @@ try {
       acc.alias = rest[1];
       saveAccount(acc);
       console.log(`${acc.email} → alias ${rest[1]}`);
+      break;
+    }
+    case 'from': {
+      if (!rest[0]) usage();
+      await from(rest[0], rest[1]);
       break;
     }
     case 'remove': {

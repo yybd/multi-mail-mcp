@@ -4,7 +4,7 @@ import { gmail as gmailApi, auth, type gmail_v1 } from '@googleapis/gmail';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { HOME, attachDirs, hasLabelScope, listAccounts, loadClientSecrets, resolveAccount, updateTokens, type Account } from './config.js';
+import { HOME, attachDirs, hasLabelScope, isOwnAddress, listAccounts, loadClientSecrets, resolveAccount, senderOf, updateTokens, type Account } from './config.js';
 import { addressList, attachmentParts, buildMessage, extractBody, header, safeFilename, type Attachment } from './mime.js';
 
 export function oauthClient(redirectUri?: string) {
@@ -328,11 +328,11 @@ async function prepare(c: Compose): Promise<Prepared> {
     if (to.length === 0) {
       const sender = header(m, 'Reply-To') ?? header(m, 'From') ?? '';
       // Replying to a message I sent goes back to its recipients, not to me.
-      to = sameAddr(sender, acc.email) ? addressList(header(m, 'To')) : addressList(sender);
+      to = isOwnAddress(acc, sender) ? addressList(header(m, 'To')) : addressList(sender);
       if (c.replyAll) {
         const others = [...addressList(header(m, 'To')), ...addressList(header(m, 'Cc'))];
         for (const a of others) {
-          if (!sameAddr(a, acc.email) && !to.some((t) => sameAddr(t, a)) && !cc.some((t) => sameAddr(t, a))) cc.push(a);
+          if (!isOwnAddress(acc, a) && !to.some((t) => sameAddr(t, a)) && !cc.some((t) => sameAddr(t, a))) cc.push(a);
         }
       }
     }
@@ -342,7 +342,7 @@ async function prepare(c: Compose): Promise<Prepared> {
   if (!subject) throw new Error('No subject given.');
 
   const mime = buildMessage({
-    from: acc.email,
+    from: senderOf(acc),
     to,
     cc,
     bcc: addressList(c.bcc),
@@ -367,7 +367,7 @@ export async function sendEmail(c: Compose) {
   const r = await call(p.acc, (api) =>
     api.users.messages.send({ userId: 'me', requestBody: { threadId: p.threadId }, media: media(p) })
   );
-  return { sent: true, account: p.acc.email, id: r.data.id, threadId: r.data.threadId, to: p.to, subject: p.subject, ...withFiles(p) };
+  return { sent: true, account: p.acc.email, from: senderOf(p.acc), id: r.data.id, threadId: r.data.threadId, to: p.to, subject: p.subject, ...withFiles(p) };
 }
 
 export async function createDraft(c: Compose) {
@@ -378,6 +378,7 @@ export async function createDraft(c: Compose) {
   return {
     draft: true,
     account: p.acc.email,
+    from: senderOf(p.acc),
     draftId: r.data.id,
     messageId: r.data.message?.id,
     to: p.to,
@@ -385,6 +386,17 @@ export async function createDraft(c: Compose) {
     ...withFiles(p),
     note: 'Saved in Gmail Drafts — not sent.',
   };
+}
+
+/** The addresses Gmail lets this account send from: the mailbox, and every verified "Send mail as". */
+export async function sendAsAddresses(acc: Account): Promise<{ email: string; from: string }[]> {
+  const r = await call(acc, (api) => api.users.settings.sendAs.list({ userId: 'me' }));
+  return (r.data.sendAs ?? [])
+    .filter((s) => s.sendAsEmail && (s.isPrimary || s.verificationStatus === 'accepted'))
+    .map((s) => {
+      const name = (s.displayName ?? '').replace(/["\\\r\n]/g, '').trim();
+      return { email: s.sendAsEmail!, from: name ? `"${name}" <${s.sendAsEmail}>` : s.sendAsEmail! };
+    });
 }
 
 export async function listDrafts(accountSel: string | undefined, maxResults: number) {

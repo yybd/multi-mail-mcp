@@ -21,7 +21,7 @@ for (const [email, alias] of [['me.work@gmail.com', 'work'], ['me.home@gmail.com
 const { buildRaw, encodeAddress, addressList, extractBody, htmlToText, safeFilename, mimeTypeFor } = await import('../src/mime.js');
 const { resolveLabelIds, resolveAttachment } = await import('../src/gmail.js');
 const { toInstant, formatInTz, mergeBusy, freeSlots } = await import('../src/calendar.js');
-const { resolveAccount } = await import('../src/config.js');
+const { resolveAccount, senderOf, isOwnAddress } = await import('../src/config.js');
 
 // --- MIME ---
 const raw = Buffer.from(
@@ -173,6 +173,15 @@ for (const how of [{ args: ['tsx', 'src/main.ts', '--drafts-only'], env }, { arg
   await c.close();
 }
 console.log('✓ drafts-only (flag and env): no send tools');
+
+// --- sender ---
+const plain = resolveAccount('work');
+assert.equal(senderOf(plain), 'me.work@gmail.com');
+const aliased = { ...plain, from: '"Support" <support@x.com>' };
+assert.equal(senderOf(aliased), '"Support" <support@x.com>');
+assert.ok(isOwnAddress(aliased, 'Support <SUPPORT@x.com>') && isOwnAddress(aliased, 'me.work@gmail.com'));
+assert.ok(!isOwnAddress(plain, 'support@x.com'));
+console.log('✓ sender: the mailbox by default, else its "from"; both count as own');
 
 // --- MCP over HTTP ---
 const TOKEN = 'test-token-0123456789-abcdefghij';
