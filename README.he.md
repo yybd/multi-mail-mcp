@@ -70,7 +70,7 @@ claude mcp add multi-mail -s user -e MULTI_MAIL_ATTACH_DIRS="$HOME/Documents/Out
 claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp --drafts-only
 ```
 
-## מייל שמעיר סשן של Claude (בטא)
+## מייל שמפעיל את Claude (בטא)
 
 סשן של Claude Code פתוח בפרויקט. מגיע מייל משולח שאישרת, והסשן מתעורר, קורא אותו ומתחיל לעבוד. נדרשים macOS או Linux, ‏Claude Code עדכני (2.1.345 ומעלה) ו-stdio. בשרת ה-HTTP זה לא קיים. עד שמאשרים כלל, זה כבוי.
 

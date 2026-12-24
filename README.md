@@ -79,7 +79,7 @@ Use it whenever the server reads mail you didn't write and nobody approves each 
 claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp --drafts-only
 ```
 
-## Mail that wakes a Claude session (beta)
+## Emails that put Claude to work (beta)
 
 A Claude Code session is open in a project. A mail arrives from a sender you approved, the session wakes up, reads it and starts working. It needs macOS or Linux, a recent Claude Code (2.1.345 or later) and stdio; the HTTP server has none of it. It is off until you approve a rule.
 

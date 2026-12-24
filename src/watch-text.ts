@@ -3,7 +3,7 @@
 const en = {
   dir: 'ltr',
   kicker: 'Mail rules',
-  title: 'Mail that wakes a Claude session',
+  title: 'Emails that put Claude to work',
   beta: 'Beta',
   lead: 'An email from the sender below goes to a Claude session open in this project, and Claude starts working on it.',
   lead_rules: 'Senders whose emails go to an open Claude session, and what Claude does with them.',
@@ -82,7 +82,7 @@ export type Text = typeof en;
 const he: Text = {
   dir: 'rtl',
   kicker: 'כללי מייל',
-  title: 'מייל שמעיר סשן של Claude',
+  title: 'מייל שמפעיל את Claude',
   beta: 'בטא',
   lead: 'מייל מהשולח שלמטה יגיע לסשן פתוח של Claude בפרויקט הזה, ו-Claude יתחיל לעבוד עליו.',
   lead_rules: 'השולחים שהמיילים שלהם מגיעים לסשן פתוח של Claude, ומה Claude עושה איתם.',

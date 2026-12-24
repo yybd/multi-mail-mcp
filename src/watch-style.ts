@@ -12,6 +12,7 @@ main{flex:1}a{color:inherit}button{font:inherit;color:inherit;background:none;bo
 h1,h2,h3{font-weight:700;text-wrap:balance;line-height:1.2}h1{font-size:clamp(2rem,1.2rem + 3.4vw,3.2rem)}h2{font-size:clamp(1.25rem,1.05rem + .9vw,1.6rem)}h3{font-size:clamp(1.02rem,.95rem + .5vw,1.25rem);line-height:1.35}
 :lang(he){line-height:1.7}:lang(he) :is(h1,h2,h3){line-height:1.2}
 .overline{font:500 .72rem/1.6 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+:lang(he) :is(.overline,.chip),:lang(he).overline{font-family:var(--body);font-size:.8rem;letter-spacing:0}
 .mono,code,pre{font-family:var(--mono);font-size:.85em;overflow-wrap:anywhere}.muted{color:var(--soft)}
 .ltr{direction:ltr;unicode-bidi:isolate}[dir=rtl] .ltr{text-align:right}
 .container{inline-size:100%;max-inline-size:1120px;margin-inline:auto;padding-inline:var(--gutter)}
