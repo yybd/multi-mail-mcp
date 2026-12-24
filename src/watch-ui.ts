@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { openBrowser } from './browser.js';
 import { EVENTS_VARIABLE, eventsInSession, eventsInSettings, otherMailServers, settingsPath, turnEventsOff, turnEventsOn } from './claude-settings.js';
-import { listAccounts, resolveAccount } from './config.js';
+import { HOME, listAccounts, resolveAccount } from './config.js';
 import {
   DEFAULT_PER_DAY,
   MAX_INSTRUCTIONS,
@@ -26,6 +26,7 @@ import {
   ruleProblem,
   type RuleInput,
 } from './watch.js';
+import { CSS } from './watch-style.js';
 import { TEXTS, type Lang, type Text } from './watch-text.js';
 
 const IDLE_MS = 15 * 60_000;
@@ -45,33 +46,6 @@ interface Proposal {
 const secret = () => randomBytes(24).toString('base64url');
 const same = (a: unknown, b: string) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-const CSS = `
-:root{color-scheme:light dark;--bg:#f6f7f8;--card:#fff;--ink:#1c2024;--soft:#5b646d;--line:#d9dde1;--go:#1a6b4a;--go-ink:#fff;--warn:#8a4b00;--warn-bg:#fff6e6;--warn-line:#eccf9a;--bad:#a3261f}
-@media(prefers-color-scheme:dark){:root{--bg:#15181b;--card:#1e2226;--ink:#e8eaec;--soft:#a3acb4;--line:#363c42;--go:#5cc79a;--go-ink:#0d1f17;--warn:#f0c27a;--warn-bg:#2b2416;--warn-line:#5a4a26;--bad:#ff9a92}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
-main{max-width:44rem;margin:0 auto;padding:1.5rem 1rem 4rem}
-header{display:flex;justify-content:space-between;gap:1rem;align-items:baseline}
-h1{font-size:1.5rem;line-height:1.25;margin:0}h2{font-size:1.1rem;margin:0 0 .75rem}p{margin:.25rem 0}
-a{color:inherit}small,.soft{color:var(--soft);font-size:.875rem}.lead{margin:.5rem 0 1.25rem}
-.beta{font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:4px;padding:.1rem .4rem;vertical-align:middle;white-space:nowrap}
-section,.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.1rem;margin:0 0 1rem}
-label.f{display:block;font-weight:600;margin:0 0 1rem}label.f small{font-weight:400;display:block}
-input,select,textarea,button{font:inherit;color:inherit}
-input[type=text],input[type=number],select,textarea{width:100%;padding:.55rem .65rem;border:1px solid var(--line);border-radius:7px;background:var(--bg);margin-top:.3rem;font-weight:400}
-input[type=number]{width:6rem;display:block}textarea{min-height:7rem;resize:vertical}
-.risks{border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px;padding:1rem;margin:0 0 1rem}
-.risks h2{color:var(--warn)}.risks ul{margin:0;padding-inline-start:1.2rem}.risks li{margin:0 0 .6rem}
-.agree{display:flex;gap:.6rem;align-items:flex-start;font-weight:600;margin:1rem 0}.agree input{width:1.15rem;height:1.15rem;margin:.2rem 0 0;flex:none}.agree small{display:block;font-weight:400}
-.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
-button{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:.5rem 1rem;cursor:pointer;min-height:2.75rem}
-button.go{background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:600;padding-inline:1.6rem}button.bad{color:var(--bad)}
-:focus-visible{outline:3px solid var(--go);outline-offset:2px}
-.rule{border-top:1px solid var(--line);padding:1rem 0}.rule:first-of-type{border-top:0;padding-top:0}.rule form{display:inline}
-.rule .what{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 .75rem}
-code,pre,.path{overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:.875rem}pre{white-space:pre-wrap;margin:.4rem 0;padding:.6rem;background:var(--bg);border-radius:6px}
-.err{color:var(--bad);font-weight:600}.log{list-style:none;margin:.5rem 0 0;padding:0}.log li{border-top:1px solid var(--line);padding:.5rem 0;overflow-wrap:anywhere}
-.ok{border-color:var(--go)}`;
 
 class Page {
   private app = express();
@@ -219,24 +193,36 @@ class Page {
     res.redirect(303, `/?lang=${this.lang(req)}&notice=${notice}`);
   }
 
-  private frame(req: express.Request, res: express.Response, body: (t: Text, lang: Lang) => string): void {
+  private frame(req: express.Request, res: express.Response, body: (t: Text, lang: Lang) => string, inside = false): void {
     const lang = this.lang(req);
     const t = TEXTS[lang];
+    const langs = (['he', 'en'] as const).map(
+      (l) => `<a href="/?lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${l === 'he' ? 'עברית' : 'English'}</a>`
+    );
     res.type('html').send(
       `<!doctype html><html lang="${lang}" dir="${t.dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-        `<title>${t.title}</title><link rel="icon" href="data:,"><style nonce="${res.locals.nonce}">${CSS}</style></head><body><main>${body(t, lang)}</main></body></html>`
+        `<title>${t.title}</title><link rel="icon" href="data:,"><style nonce="${res.locals.nonce}">${CSS}</style></head><body>` +
+        `<header class="site-header"><div class="container"><span class="wordmark">multi<span>-mail</span></span><span class="chip">${t.beta}</span></div></header>` +
+        `<main>${body(t, lang)}</main>` +
+        (inside
+          ? `<footer class="site-footer"><div class="container"><span>${t.local}</span><nav class="langs">${langs.join('')}</nav><span class="mono ltr">${esc(HOME)}</span></div></footer>`
+          : '') +
+        '</body></html>'
     );
   }
 
   private message(req: express.Request, res: express.Response, status: number, what: 'expired' | 'closed' | 'rejected'): void {
-    this.frame(req, res.status(status), (t) => `<h1>${t[what]}</h1>${what === 'rejected' ? `<p>${t.closed}</p>` : ''}`);
+    this.frame(
+      req,
+      res.status(status),
+      (t) => `<section class="hero container"><span class="overline">${t.kicker}</span><h2>${t[what]}</h2>${what === 'rejected' ? `<p class="lede">${t.closed}</p>` : ''}</section>`
+    );
   }
 
   private show(req: express.Request, res: express.Response, failed?: { error: keyof Text['error']; input: RuleInput }): void {
-    this.frame(req, res, (t, lang) => {
-      const other = lang === 'he' ? 'en' : 'he';
+    const body = (t: Text, lang: Lang) => {
       const hidden = `<input type="hidden" name="token" value="${this.token}"><input type="hidden" name="lang" value="${lang}">`;
-      const button = (path: string, label: string, id = '', cls = '') =>
+      const button = (path: string, label: string, id = '', cls = 'pick') =>
         `<form method="post" action="${path}">${hidden}${id && `<input type="hidden" name="id" value="${esc(id)}">`}<button class="${cls}">${label}</button></form>`;
       const notice = Object.hasOwn(t.notice, String(req.query.notice)) ? (String(req.query.notice) as keyof Text['notice']) : undefined;
       const manual = notice === 'approved_manual' || notice === 'events_off_failed';
@@ -245,61 +231,69 @@ class Page {
 
       const form = project ? this.form(t, hidden, project, input, failed?.error) : '';
       const open = this.proposal || failed;
+      const head = this.proposal ? t.filled : t.add;
       return [
-        `<header><h1>${t.title} <span class="beta">${t.beta}</span></h1><a href="/?lang=${other}" lang="${other}">${t.other}</a></header>`,
-        `<p class="lead soft">${t.lead}</p>`,
-        notice ? `<div class="note ok" role="status"><p>${t.notice[notice]}</p>${manual ? `<pre dir="ltr">"${EVENTS_VARIABLE}": "1"</pre><p class="path" dir="ltr">${esc(settingsPath())}</p>` : ''}</div>` : '',
-        open ? form : '',
+        `<section class="hero container"><span class="overline">${t.kicker}</span><h1>${t.title}</h1><p class="lede">${open ? t.lead : t.lead_rules}</p></section>`,
+        notice
+          ? `<section class="container"><div class="notice notice--strong" role="status"><p>${t.notice[notice]}</p>${manual ? `<pre class="ltr">"${EVENTS_VARIABLE}": "1"</pre><p class="mono ltr">${esc(settingsPath())}</p>` : ''}</div></section>`
+          : '',
+        open && form ? `<section class="container section"><div class="section-head"><h2>${head}</h2></div>${form}</section>` : '',
         this.rules(t, button),
-        !open && form ? `<details><summary>${t.add}</summary><br>${form}</details><br>` : '',
-        `<div class="row">${button('/done', t.done)}<small>${t.close_help}</small></div>`,
+        !open && form ? `<section class="container section"><details class="add"><summary>${head}</summary>${form}</details></section>` : '',
+        `<section class="container"><div class="actions">${button('/done', t.done, '', 'btn btn-secondary')}<span class="hint">${t.close_help}</span></div></section>`,
       ].join('');
-    });
+    };
+    this.frame(req, res, body, true);
   }
 
   private form(t: Text, hidden: string, project: string, input?: RuleInput, error?: keyof Text['error']): string {
     const accounts = listAccounts();
-    if (!accounts.length) return `<section><p class="err">${t.no_accounts}</p></section>`;
+    if (!accounts.length) return `<p class="notice notice--strong">${t.no_accounts}</p>`;
     const servers = otherMailServers(project);
     const deny = JSON.stringify({ permissions: { deny: servers.map((s) => `mcp__${s.replace(/[^\w-]/g, '_')}`) } });
-    return `<section><form method="post" action="/approve">${hidden}
-<h2>${this.proposal ? t.filled : t.add}</h2>
-${error ? `<p class="err" role="alert">${t.error[error]}</p>` : ''}
-<label class="f">${t.sender}<input type="text" name="sender" dir="ltr" autocomplete="off" spellcheck="false" required maxlength="320" value="${esc(input?.sender ?? '')}"><small>${t.sender_help}</small></label>
-<label class="f">${t.account}<select name="account" dir="ltr">${accounts.map((a) => `<option value="${esc(a.email)}"${a.email === input?.account ? ' selected' : ''}>${esc(a.email)}${a.alias ? ` (${esc(a.alias)})` : ''}</option>`).join('')}</select></label>
-<label class="f">${t.instructions}<textarea name="instructions" dir="auto" required maxlength="${MAX_INSTRUCTIONS}">\n${esc(input?.instructions ?? '')}</textarea></label>
-<label class="f">${t.per_day}<input type="number" name="per_day" min="1" max="${MAX_PER_DAY}" required value="${Number(input?.perDay) || DEFAULT_PER_DAY}"><small>${t.per_day_help}</small></label>
-<label class="agree"><input type="checkbox" name="attachments" value="yes" autocomplete="off"${input?.attachments ? ' checked' : ''}><span>${t.files}<small>${t.files_help}</small></span></label>
-<p><strong>${t.project}</strong><br><span class="path" dir="ltr">${esc(project)}</span></p><br>
-<div class="risks"><h2>${t.risks}</h2><ul>${t.risk.map(([head, rest]) => `<li><strong>${head}</strong> ${rest}</li>`).join('')}</ul>${
+    return `<form class="form" method="post" action="/approve">${hidden}
+${error ? `<p class="notice notice--strong" role="alert">${t.error[error]}</p>` : ''}
+<div class="field"><label for="sender">${t.sender}</label><input id="sender" type="text" name="sender" dir="ltr" autocomplete="off" spellcheck="false" required maxlength="320" value="${esc(input?.sender ?? '')}"><span class="hint">${t.sender_help}</span></div>
+<div class="field-row">
+<div class="field"><label for="account">${t.account}</label><select id="account" name="account" dir="ltr">${accounts.map((a) => `<option value="${esc(a.email)}"${a.email === input?.account ? ' selected' : ''}>${esc(a.email)}${a.alias ? ` (${esc(a.alias)})` : ''}</option>`).join('')}</select></div>
+<div class="field"><label for="per_day">${t.per_day}</label><input id="per_day" type="number" name="per_day" min="1" max="${MAX_PER_DAY}" required value="${Number(input?.perDay) || DEFAULT_PER_DAY}"></div>
+</div>
+<p class="hint">${t.per_day_help}</p>
+<div class="field"><label for="instructions">${t.instructions}</label><textarea id="instructions" name="instructions" rows="5" dir="auto" required maxlength="${MAX_INSTRUCTIONS}">
+${esc(input?.instructions ?? '')}</textarea></div>
+<label class="check"><input type="checkbox" name="attachments" value="yes" autocomplete="off"${input?.attachments ? ' checked' : ''}><span>${t.files}<span class="hint">${t.files_help}</span></span></label>
+<div><p class="label">${t.project}</p><p class="mono ltr">${esc(project)}</p></div>
+<div class="notice notice--strong" id="risks"><strong>${t.risks}</strong><ul>${t.risk.map(([head, rest]) => `<li><strong>${head}</strong> ${rest}</li>`).join('')}</ul>${
       servers.length
-        ? `<p><strong>${t.servers}</strong> <code dir="ltr">${servers.map(esc).join(', ')}</code></p><p>${t.servers_help}</p><pre dir="ltr">${esc(deny)}</pre>`
+        ? `<p><strong>${t.servers}</strong> <code class="ltr">${servers.map(esc).join(', ')}</code></p><p>${t.servers_help}</p><pre class="ltr">${esc(deny)}</pre>`
         : ''
     }</div>
-<p>${t.effect}</p>${eventsInSession() || eventsInSettings() ? '' : `<p>${t.events}</p>`}
-<label class="agree"><input type="checkbox" name="agree" value="yes" required autocomplete="off"><span>${t.agree}</span></label>
-<div class="row"><button class="go">${t.approve}</button>${this.proposal ? `<button formaction="/reject" formnovalidate>${t.reject}</button>` : ''}</div>
-</form></section>`;
+<p class="muted">${t.effect}</p>${eventsInSession() || eventsInSettings() ? '' : `<p class="muted">${t.events}</p>`}
+<label class="check"><input type="checkbox" name="agree" value="yes" required autocomplete="off"><span>${t.agree}</span></label>
+<div class="actions"><button class="btn btn-primary" id="approve">${t.approve}</button>${this.proposal ? `<button class="btn btn-secondary" formaction="/reject" formnovalidate>${t.reject}</button>` : ''}</div>
+</form>`;
   }
 
   private rules(t: Text, button: (path: string, label: string, id?: string, cls?: string) => string): string {
     const rules = loadRules();
     const recent = caught().slice(0, 20);
+    const two = (n: number) => String(n).padStart(2, '0');
     const list = rules.map(
-      (r) => `<div class="rule"><strong dir="ltr">${esc(r.sender)}</strong> <span class="beta">${r.enabled ? t.on : t.off}</span>
-<p class="soft"><span dir="ltr">${esc(r.account)}</span> · ${t.a_day(r.perDay)} · ${r.attachments ? t.files_yes : t.files_no}<br><span class="path" dir="ltr">${esc(r.project)}</span></p>
-<p class="what" dir="auto">${esc(r.instructions)}</p>
-<div class="row">${r.enabled ? button('/pause', t.pause, r.id) : button('/resume', t.resume, r.id)}${r.attachments ? button('/files-off', t.files_off, r.id) : button('/files-on', t.files_on, r.id)}${button('/delete', t.delete, r.id, 'bad')}</div></div>`
+      (r, i) => `<li class="row"><span class="row-num">${two(i + 1)}</span><div class="row-body">
+<h3><span class="ltr">${esc(r.sender)}</span> <span class="chip${r.enabled ? '' : ' chip--low'}">${r.enabled ? t.on : t.off}</span></h3>
+<p class="row-meta"><span class="ltr">${esc(r.account)}</span><span>${t.a_day(r.perDay)}</span><span>${r.attachments ? t.files_yes : t.files_no}</span><span class="mono ltr">${esc(r.project)}</span></p>
+<p class="row-what" dir="auto">${esc(r.instructions)}</p>
+<div class="actions">${r.enabled ? button('/pause', t.pause, r.id) : button('/resume', t.resume, r.id)}${r.attachments ? button('/files-off', t.files_off, r.id) : button('/files-on', t.files_on, r.id)}${button('/delete', t.delete, r.id, 'pick pick--quiet')}</div></div></li>`
     );
-    const files = rules.length ? `<small>${t.files_risk}</small>` : '';
-    const off = !rules.length && eventsInSettings() ? `<p>${t.events_off}</p>${button('/events-off', t.events_off_button)}` : '';
+    const files = rules.length ? `<p class="hint">${t.files_risk}</p>` : '';
+    const off = !rules.length && eventsInSettings() ? `<div class="notice"><p>${t.events_off}</p><div class="actions">${button('/events-off', t.events_off_button)}</div></div>` : '';
     const log = recent.map((c) => {
       const status = c.status === 'pushed' && !isWaiting(c) ? 'unread' : c.status;
-      return `<li><span dir="ltr">${esc(c.sender)}</span> · ${t.status[status]}<br><small><time dir="ltr">${new Date(c.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</time></small></li>`;
+      return `<li><time class="muted mono ltr">${new Date(c.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</time> <span class="ltr">${esc(c.sender)}</span> · ${t.status[status]}</li>`;
     });
     return (
-      `<section><h2>${t.rules}</h2>${list.join('') || `<p class="soft">${t.none}</p>`}${files}${off}</section>` +
-      (log.length ? `<section><h2>${t.recent}</h2><small>${t.recent_help}</small><ul class="log">${log.join('')}</ul></section>` : '')
+      `<section class="container section"><div class="section-head"><h2>${t.rules}</h2><span class="overline">${two(rules.length)}</span></div>${list.length ? `<ul class="rows">${list.join('')}</ul>` : `<p class="muted">${t.none}</p>`}${files}${off}</section>` +
+      (log.length ? `<section class="container section"><div class="section-head"><h2>${t.recent}</h2></div><p class="hint">${t.recent_help}</p><ul class="log">${log.join('')}</ul></section>` : '')
     );
   }
 }

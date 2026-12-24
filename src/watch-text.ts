@@ -2,10 +2,11 @@
 
 const en = {
   dir: 'ltr',
-  other: 'עברית',
+  kicker: 'Mail rules',
   title: 'Mail that wakes a Claude session',
   beta: 'Beta',
   lead: 'A mail from the sender below reaches the Claude session open in this project, and Claude starts working on it.',
+  lead_rules: 'The senders whose mail reaches an open Claude session, and what Claude does with it.',
   filled: 'Claude filled in these fields. Check them.',
   add: 'Add a rule for this project',
   sender: 'Sender',
@@ -70,6 +71,7 @@ const en = {
     exists: 'This sender already has a rule here, below.',
   },
   no_accounts: 'No Gmail account is connected. Connect one first: npx -y @yybd/multi-mail-mcp add',
+  local: 'This page is open on this computer only.',
   closed: 'You can close this tab.',
   rejected: 'Nothing was saved.',
   expired: 'This link was already used, or the page has closed. Ask Claude to open it again.',
@@ -79,10 +81,11 @@ export type Text = typeof en;
 
 const he: Text = {
   dir: 'rtl',
-  other: 'English',
+  kicker: 'כללי מייל',
   title: 'מייל שמעיר סשן של Claude',
   beta: 'בטא',
   lead: 'מייל מהשולח שלמטה יגיע לסשן של Claude שפתוח בפרויקט הזה, ו-Claude יתחיל לעבוד עליו.',
+  lead_rules: 'השולחים שמייל מהם מגיע לסשן פתוח של Claude, ומה Claude עושה איתו.',
   filled: 'Claude מילא את השדות. בדוק אותם.',
   add: 'הוספת כלל לפרויקט הזה',
   sender: 'שולח',
@@ -147,6 +150,7 @@ const he: Text = {
     exists: 'לשולח הזה כבר יש כאן כלל, למטה.',
   },
   no_accounts: 'אין חשבון Gmail מחובר. חבר קודם חשבון: npx -y @yybd/multi-mail-mcp add',
+  local: 'העמוד הזה פתוח רק במחשב הזה.',
   closed: 'אפשר לסגור את הלשונית.',
   rejected: 'לא נשמר כלום.',
   expired: 'הקישור כבר נוצל, או שהעמוד נסגר. בקש מ-Claude לפתוח אותו שוב.',

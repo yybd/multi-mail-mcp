@@ -290,7 +290,7 @@ assert.ok(!shown.body.includes('<script') && shown.body.includes('&#60;script&#6
 assert.ok(!/name="agree"[^>]*checked/.test(shown.body), 'the box starts empty');
 assert.ok(/name="attachments"/.test(shown.body) && !/name="attachments"[^>]*checked/.test(shown.body), 'files are off unless ticked');
 assert.ok(shown.body.includes('my gmail') && shown.body.includes('mcp__my_gmail'));
-assert.ok(shown.body.indexOf('class="risks"') < shown.body.indexOf('class="go"'), 'risks come before the button');
+assert.ok(shown.body.indexOf('id="risks"') > 0 && shown.body.indexOf('id="risks"') < shown.body.indexOf('id="approve"'), 'risks come before the button');
 const good = { sender: 'dana@example.com', account: 'me.work@gmail.com', instructions: 'Look at it', per_day: '2', agree: 'yes' };
 assert.equal((await page.post('/approve', good, { origin: 'https://evil.example' })).status, 403);
 assert.equal((await http(`${base}/approve`, { form: { token: page.token, ...good }, headers: { cookie: page.cookie } })).status, 403, 'no origin');
