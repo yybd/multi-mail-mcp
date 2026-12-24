@@ -15,6 +15,8 @@ It has two transports:
 - **stdio** (`dist/server.js`) runs locally, for Claude Desktop and Claude Code.
 - **Streamable HTTP** (`dist/http.js`) is for ChatGPT, or any client that connects by URL. A token is required.
 
+Since 0.5.0 the stdio server also speaks MCP revision 2026-07-28. Clients with an earlier revision work as before, over both transports.
+
 Each user brings **their own Google OAuth client**. Because of that, no Google app verification is needed and nothing passes through a third party. Mail goes only between your machine and Google.
 
 **Website:** [bdtech.app/open-source/multi-mail](https://www.bdtech.app/open-source/multi-mail?utm_source=github)
@@ -39,7 +41,7 @@ Each user brings **their own Google OAuth client**. Because of that, no Google a
 | `list_events` | Calendar events between two times, across every calendar you see in Google Calendar, for one account or all of them. Accounts connected with `--calendar` only |
 | `find_free_time` | Free slots of a given length inside working hours, checked against every calendar of every calendar-enabled account |
 | `create_event` | Creates an event on your own calendar. Nobody is invited and no email goes out |
-| `search` / `fetch` | Searches every mailbox and fetches one message, in the shape ChatGPT expects (connectors, deep research) |
+| `search` / `fetch` | Searches every mailbox and fetches one message, in the shape ChatGPT expects |
 
 **Choosing a mailbox:**
 - `account` accepts a full address, an alias (`work`), or the part before the `@`.
@@ -60,7 +62,7 @@ Each user brings **their own Google OAuth client**. Because of that, no Google a
 
 Attachments are **off until you name the folders they may come from**, so a message the model read cannot get it to mail out an arbitrary file:
 
-- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (folders separated by `:`), or
+- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (folders separated by `:`, so not for Windows paths such as `C:\…`; use the file there), or
 - `"attach_dirs": ["/path/one", "/path/two"]` in `~/.multi-mail/config.json` (read on every call, so no restart is needed; the environment variable wins when both are set).
 
 A file is accepted only if it is a regular file inside one of these folders after symlinks and `..` are resolved. Gmail's limit of 25 MB for all attachments together is checked before anything is uploaded. Attachments work in drafts-only mode too, on drafts. `list_accounts` shows the allowed folders.
@@ -203,7 +205,9 @@ Then restart Claude Desktop. If it can't find `npx`, use its full path (`which n
 
 ### ChatGPT
 
-ChatGPT only connects to remote HTTPS servers, so you run the HTTP mode and expose it through a tunnel. Run these one after another:
+OpenAI documents custom MCP servers for **ChatGPT Business and Enterprise/Edu, on the web only** ([their guide](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt), read on 2026-12-24). On Business, an admin or owner adds the server.
+
+ChatGPT does not connect to a local server directly, so you run the HTTP mode and expose it through a tunnel. Run these one after another:
 
 ```bash
 npx -y @yybd/multi-mail-mcp token
@@ -219,9 +223,12 @@ cloudflared tunnel --url http://127.0.0.1:3333
 
 `ngrok http 3333` also works instead of cloudflared.
 
-In ChatGPT, open **Settings → Apps & Connectors → Advanced**, turn on **Developer mode**, then click **Create** and fill in:
-- URL: `https://<your-tunnel-host>/mcp?api_key=<token>`
+In ChatGPT, open [Plugins](https://chatgpt.com/plugins), click the plus button, then **Add custom MCP server**, and fill in:
+- Name: `multi-mail`.
+- Server URL, under **Connection**: `https://<your-tunnel-host>/mcp?api_key=<token>`
 - Authentication: **No authentication** (the token is already in the URL).
+
+Tick **I understand and want to continue**, click **Create as a plugin**, and install the plugin. Developer mode is no longer needed.
 
 **Security of HTTP mode:**
 - The server listens on `127.0.0.1` only.

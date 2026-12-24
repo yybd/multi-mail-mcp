@@ -14,6 +14,8 @@
 - **stdio** (`dist/server.js`) — ל-Claude Desktop ול-Claude Code, רץ מקומית.
 - **Streamable HTTP** (`dist/http.js`) — ל-ChatGPT (ולכל לקוח שמתחבר ב-URL), מוגן בטוקן.
 
+מגרסה 0.5.0 השרת ב-stdio תומך גם בגרסה 2026-07-28 של פרוטוקול MCP. לקוחות עם גרסה קודמת עובדים כמו קודם, בשני המצבים.
+
 **אתר:** [עמוד הפרויקט ב-bdtech.app](https://www.bdtech.app/open-source/multi-mail?utm_source=github) (באנגלית)
 
 **מאמר:** הסיפור שמאחוריו, עם ההשוואה והדוגמאות: **[שרת MCP אחד לכל חשבונות ה-Gmail, ב-Claude וב-ChatGPT](https://www.bdtech.app/he/blog/multi-mail?utm_source=github)**.
@@ -36,7 +38,7 @@
 | `list_events` | אירועי יומן בין שני זמנים, בכל היומנים שמוצגים ב-Google Calendar, לחשבון אחד או לכולם. רק בחשבונות שחוברו עם `--calendar` |
 | `find_free_time` | חלונות פנויים באורך מבוקש בשעות העבודה, בבדיקה מול כל היומנים של כל החשבונות שהיומן מופעל בהם |
 | `create_event` | יוצר אירוע ביומן שלך בלבד. אף אחד לא מוזמן ולא נשלח שום מייל |
-| `search` / `fetch` | הצורה ש-ChatGPT מצפה לה (connectors, deep research) — מחפש בכל התיבות |
+| `search` / `fetch` | חיפוש בכל התיבות וקריאת הודעה אחת, בצורה ש-ChatGPT מצפה לה |
 
 בכל כלי הפרמטר `account` מקבל כתובת מלאה, כינוי (`work`), או את החלק שלפני ה-@. כשיש רק חשבון אחד אפשר להשמיט אותו; `MULTI_MAIL_DEFAULT` קובע ברירת מחדל.
 תשובה (`reply_to_message_id`) נכנסת לשרשור הנכון וממלאת לבד נמען ונושא; `reply_all` מוסיף את כל הנמענים המקוריים.
@@ -51,7 +53,7 @@
 
 צירוף קבצים **כבוי עד שמגדירים מאילו תיקיות מותר לצרף**, כדי שמייל שהמודל קרא לא יוכל לגרום לו לשלוח החוצה קובץ כלשהו מהמחשב:
 
-- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (תיקיות מופרדות ב-`:`), או
+- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (תיקיות מופרדות ב-`:`, ולכן לא מתאים לנתיבי Windows כמו `C:\…`; שם משתמשים בקובץ), או
 - `"attach_dirs": ["/path/one", "/path/two"]` בקובץ `~/.multi-mail/config.json` (נקרא בכל קריאה, אין צורך באתחול; כשמוגדרים שניהם, משתנה הסביבה קובע).
 
 קובץ מתקבל רק אם הוא קובץ רגיל בתוך אחת התיקיות האלה, אחרי פענוח קישורים סימבוליים ו-`..`. המגבלה של Gmail, 25 MB לכל הקבצים יחד, נבדקת לפני שמשהו עולה. גם במצב "טיוטות בלבד" אפשר לצרף קבצים לטיוטות. `list_accounts` מציג את התיקיות המותרות.
@@ -140,7 +142,7 @@ git clone https://github.com/yybd/multi-mail-mcp.git multi-mail && cd multi-mail
 5. **Client:** ב-**Clients** ללחוץ **Create client**, לבחור את הסוג **Desktop app**, לתת שם וללחוץ **Create**. מיד אחר כך ללחוץ **Download JSON**, כי ה-secret מוצג במלואו רק בחלון הזה. לשמור את הקובץ כך:
 
 ```bash
-mkdir -p ~/.multi-mail && mv ~/Downloads/client_secret_*.json ~/.multi-mail/credentials.json
+mkdir -p ~/.multi-mail && mv ~/Downloads/client_secret_*.json ~/.multi-mail/credentials.json && chmod 600 ~/.multi-mail/credentials.json
 ```
 
 ### 2. חיבור התיבות
@@ -157,7 +159,7 @@ npx -y @yybd/multi-mail-mcp add --alias home
 - תופיע אזהרת **"Google hasn't verified this app"**. זה צפוי, כי זו האפליקציה שלך. ממשיכים ב-**Advanced** ואז **Go to multi-mail (unsafe)**.
 - במסך ההרשאות מסמנים את **כל** התיבות. אם אחת חסרה, ה-CLI יעצור ויגיד איזו.
 
-ניהול: `npx -y @yybd/multi-mail-mcp list` · `check` (בודק שכל החשבונות עדיין מורשים) · `alias <account> <name>` · `from <account> <address>` (הכתובת שממנה יוצאים המיילים של החשבון; חייבת להיות מאומתת ב‑Gmail תחת "שליחת דואר בתור") · `remove <account>`.
+ניהול: `npx -y @yybd/multi-mail-mcp list` · `check` (בודק שכל החשבונות עדיין מורשים) · `alias <account> <name>` · `from <account> <address>` (הכתובת שממנה יוצאים המיילים של החשבון; חייבת להיות מאומתת ב‑Gmail תחת "שליחת דואר בתור"; בלי כתובת, הפקודה מציגה את הכתובות האפשריות) · `remove <account>`.
 
 יומן: `add <account> --calendar` מחבר את החשבון מחדש עם Google Calendar. לשם כך צריך להפעיל את **Google Calendar API** באותו פרויקט שבו מופעל Gmail API (שלב 2 בהגדרת ה-OAuth). אפשר לשלב דגלים, למשל `add work --labels --calendar`.
 
@@ -180,7 +182,7 @@ claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp
 
 ### Claude Desktop
 
-ב-`~/Library/Application Support/Claude/claude_desktop_config.json`:
+ב-`~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) או ב-`%APPDATA%\Claude\claude_desktop_config.json` (Windows):
 
 ```json
 {
@@ -197,7 +199,9 @@ claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp
 
 ### ChatGPT
 
-ChatGPT מתחבר רק לשרת מרוחק ב-HTTPS, לכן מריצים את מצב ה-HTTP ופותחים אליו מנהרה.
+לפי OpenAI, אפשר לחבר שרת MCP משלך ב-**ChatGPT Business וב-Enterprise/Edu, ובאתר בלבד** ([המדריך שלהם](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt), נקרא ב-2026-12-24). ב-Business, מנהל או בעלים מוסיף את השרת.
+
+ChatGPT לא מתחבר ישירות לשרת מקומי, לכן מריצים את מצב ה-HTTP ופותחים אליו מנהרה.
 
 ```bash
 npx -y @yybd/multi-mail-mcp token
@@ -211,9 +215,12 @@ MCP_AUTH_TOKEN=<הטוקן> npx -y @yybd/multi-mail-mcp http
 cloudflared tunnel --url http://127.0.0.1:3333
 ```
 
-(או `ngrok http 3333`.) ב-ChatGPT: **Settings → Apps & Connectors → Advanced → Developer mode** → **Create** →
-- URL: `https://<הכתובת-מהמנהרה>/mcp?api_key=<הטוקן>`
+(או `ngrok http 3333`.) ב-ChatGPT נכנסים ל-[Plugins](https://chatgpt.com/plugins), לוחצים על כפתור הפלוס ואז על **Add custom MCP server**, וממלאים:
+- Name: ‏`multi-mail`.
+- Server URL, תחת **Connection**: `https://<הכתובת-מהמנהרה>/mcp?api_key=<הטוקן>`
 - Authentication: **No authentication** (הטוקן כבר ב-URL).
+
+מסמנים **I understand and want to continue**, לוחצים **Create as a plugin** ומתקינים את ה-plugin. כבר לא צריך להפעיל Developer mode.
 
 השרת מאזין רק ל-`127.0.0.1` ולא יעלה בלי `MCP_AUTH_TOKEN` של 24 תווים לפחות. לקוחות שיודעים לשלוח כותרות יכולים להשתמש ב-`Authorization: Bearer <token>` במקום ב-`api_key`.
 ⚠️ מי שיש לו את ה-URL המלא יכול לקרוא ולשלוח מהתיבות שלך — שמור עליו כמו על סיסמה, והחלף טוקן (פקודת `token`) אם דלף.
