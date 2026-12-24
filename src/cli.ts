@@ -10,7 +10,6 @@
 
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import { gmail as gmailApi } from '@googleapis/gmail';
 import {
@@ -30,17 +29,8 @@ import {
   senderOf,
   type Account,
 } from './config.js';
+import { openBrowser } from './browser.js';
 import { getProfile, oauthClient, sendAsAddresses } from './gmail.js';
-
-function openBrowser(url: string) {
-  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
-  try {
-    spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
-  } catch {
-    /* the URL is printed anyway */
-  }
-}
 
 /** Loopback OAuth: a one-shot local web server catches Google's redirect. */
 async function authorize(loginHint: string | undefined, scopes: string[]): Promise<{ tokens: any }> {
@@ -175,6 +165,9 @@ Usage: npx -y @yybd/multi-mail-mcp [command]
   (no command)                 run the MCP server over stdio (Claude Desktop / Claude Code)
   http                         run the Streamable HTTP server (needs MCP_AUTH_TOKEN)
   --drafts-only                with either of the above: no tool can send mail
+
+  watch                        the page of mail rules for this folder (beta): mail that wakes
+                               a Claude Code session
 
   add [email] [--alias name] [--labels] [--calendar]
                                connect an account (browser sign-in). --labels also allows

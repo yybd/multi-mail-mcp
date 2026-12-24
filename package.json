@@ -31,7 +31,7 @@
     "dev": "tsx src/server.ts",
     "dev:http": "tsx src/http.ts",
     "cli": "tsx src/cli.ts",
-    "test": "tsx scripts/test.ts",
+    "test": "tsx scripts/test.ts && tsx scripts/watch-test.ts",
     "prepublishOnly": "npm run build && npm test"
   },
   "engines": {

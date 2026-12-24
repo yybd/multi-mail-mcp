@@ -1,6 +1,6 @@
 // Builds the MCP server. Entry points: server.ts (stdio), http.ts (Streamable HTTP).
 
-import { McpServer } from '@modelcontextprotocol/server';
+import { McpServer, type RegisteredTool, type ServerExtension } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { attachDirs, hasCalendarScope, hasLabelScope, listAccounts, senderOf } from './config.js';
 import { createEvent, findFreeTime, listEvents } from './calendar.js';
@@ -62,17 +62,41 @@ function tool<A>(fn: (a: A) => Promise<unknown>) {
 const gmailUrl = (account: string, id: string) =>
   `https://mail.google.com/mail/u/${encodeURIComponent(account)}/#all/${id}`;
 
-export function buildServer(): McpServer {
+/** What a session in a project adds (watch-server.ts). The HTTP server has none of it. */
+export interface SessionOptions {
+  extensions: ServerExtension[];
+  /** Replaces the instructions, in a project whose sessions only wait for mail. */
+  instructions?: string;
+  /** Why the mail tools must not run now, or undefined. Asked before every call. */
+  refuse(): string | undefined;
+  /** Every mail tool, once they are registered. */
+  registered(server: McpServer, tools: RegisteredTool[]): void;
+}
+
+export function buildServer(session?: SessionOptions): McpServer {
   const canSend = sendingEnabled();
   const server = new McpServer(
     { name: 'multi-mail', version: '0.4.0' },
-    { instructions: BASE_INSTRUCTIONS + (canSend ? SEND_INSTRUCTIONS : DRAFTS_ONLY_INSTRUCTIONS) }
+    {
+      instructions: session?.instructions ?? BASE_INSTRUCTIONS + (canSend ? SEND_INSTRUCTIONS : DRAFTS_ONLY_INSTRUCTIONS),
+      ...(session ? { extensions: session.extensions } : {}),
+    }
   );
+  const tools: RegisteredTool[] = [];
+  const register = ((name: string, config: any, run: (...a: any[]) => any) => {
+    const guarded = async (...a: any[]) => {
+      const refused = session?.refuse();
+      return refused ? { content: [{ type: 'text' as const, text: `Error: ${refused}` }], isError: true } : run(...a);
+    };
+    const t = server.registerTool(name, config, guarded);
+    tools.push(t);
+    return t;
+  }) as typeof server.registerTool;
 
   const READ = { readOnlyHint: true, openWorldHint: false };
   const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
-  server.registerTool(
+  register(
     'list_accounts',
     {
       title: 'List mail accounts',
@@ -89,7 +113,7 @@ export function buildServer(): McpServer {
     }))
   );
 
-  server.registerTool(
+  register(
     'search_emails',
     {
       title: 'Search mail',
@@ -108,7 +132,7 @@ export function buildServer(): McpServer {
     )
   );
 
-  server.registerTool(
+  register(
     'read_email',
     {
       title: 'Read a message',
@@ -132,7 +156,7 @@ export function buildServer(): McpServer {
     )
   );
 
-  server.registerTool(
+  register(
     'read_thread',
     {
       title: 'Read a conversation',
@@ -156,7 +180,7 @@ export function buildServer(): McpServer {
     )
   );
 
-  server.registerTool(
+  register(
     'list_labels',
     {
       title: 'List labels',
@@ -210,7 +234,7 @@ export function buildServer(): McpServer {
     attachments: a.attachments,
   });
 
-  server.registerTool(
+  register(
     'create_draft',
     {
       title: 'Create a draft',
@@ -223,7 +247,7 @@ export function buildServer(): McpServer {
   );
 
   if (canSend) {
-    server.registerTool(
+    register(
       'send_email',
       {
         title: 'Send an email',
@@ -236,7 +260,7 @@ export function buildServer(): McpServer {
     );
   }
 
-  server.registerTool(
+  register(
     'list_drafts',
     {
       title: 'List drafts',
@@ -252,7 +276,7 @@ export function buildServer(): McpServer {
   );
 
   if (canSend) {
-    server.registerTool(
+    register(
       'send_draft',
       {
         title: 'Send a draft',
@@ -264,7 +288,7 @@ export function buildServer(): McpServer {
     );
   }
 
-  server.registerTool(
+  register(
     'get_attachment',
     {
       title: 'Get an attachment',
@@ -296,7 +320,7 @@ export function buildServer(): McpServer {
     }
   );
 
-  server.registerTool(
+  register(
     'modify_labels',
     {
       title: 'Change labels',
@@ -316,7 +340,7 @@ export function buildServer(): McpServer {
     )
   );
 
-  server.registerTool(
+  register(
     'create_label',
     {
       title: 'Create a label',
@@ -339,7 +363,7 @@ export function buildServer(): McpServer {
       .describe("IANA time zone for reading and writing times, e.g. Asia/Jerusalem. Default: MULTI_MAIL_TZ, else the calendar's own setting.");
     const when = (what: string) => z.string().describe(`${what}: 2026-11-09, 2026-11-09T14:30 (calendar's time zone) or full RFC 3339.`);
 
-    server.registerTool(
+    register(
       'list_events',
       {
         title: 'List calendar events',
@@ -360,7 +384,7 @@ export function buildServer(): McpServer {
       )
     );
 
-    server.registerTool(
+    register(
       'find_free_time',
       {
         title: 'Find free time',
@@ -404,7 +428,7 @@ export function buildServer(): McpServer {
       )
     );
 
-    server.registerTool(
+    register(
       'create_event',
       {
         title: 'Create a calendar event',
@@ -450,7 +474,7 @@ export function buildServer(): McpServer {
 
   // ---- search / fetch: the shape ChatGPT's connectors and deep research expect ----
 
-  server.registerTool(
+  register(
     'search',
     {
       title: 'Search all mailboxes',
@@ -475,7 +499,7 @@ export function buildServer(): McpServer {
     }
   );
 
-  server.registerTool(
+  register(
     'fetch',
     {
       title: 'Fetch a message',
@@ -511,5 +535,6 @@ export function buildServer(): McpServer {
     }
   );
 
+  session?.registered(server, tools);
   return server;
 }

@@ -79,6 +79,29 @@ Use it whenever the server reads mail you didn't write and nobody approves each 
 claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp --drafts-only
 ```
 
+## Mail that wakes a Claude session (beta)
+
+A Claude Code session is open in a project. A mail arrives from a sender you approved, the session wakes up, reads it and starts working. It needs macOS or Linux, a recent Claude Code (2.1.345 or later) and stdio; the HTTP server has none of it. It is off until you approve a rule.
+
+1. In the project, tell Claude what you want: *"when dana@example.com writes to my work account, check whether it is a bug and suggest a fix"*.
+2. A page opens in your browser with the fields filled in. Read the risks, correct anything, tick the box and press **Turn on**. Claude cannot do this for you.
+3. Claude asks once to start waiting for mail. In a new session in the same project, *"wait for mail"* is enough.
+
+The server looks at Gmail every 15 seconds, only while a session is waiting. When the session is closed nothing happens, and mail that arrived meanwhile stays in Gmail.
+
+**What is enforced:**
+- One full sender address per rule, and Gmail must have confirmed the sender (DMARC). Anything else never reaches Claude.
+- A rule belongs to one folder. While it is active, sessions there have no search, reading, sending or calendar tools from this server. They can read the mail that arrived, and save a plain-text reply to its sender as a draft.
+- Up to 5 mails a day for a rule (you can set 1 to 10), 10 for all rules together, and one unread mail at a time. A mail never reaches two sessions.
+
+**What is not:**
+- **You approve once per session, not per mail.** Mail from that sender then starts work even when you are away. If the sender's account is hacked, this is a way in.
+- Claude works on your real files with your permissions. Manual permission mode is recommended; in auto mode it hardly asks.
+- Other connections in the session, such as a Gmail connector of claude.ai, can still send mail.
+- A session that may run commands can read files on your computer, including the access tokens of this server. The block covers the tools, not the computer.
+
+`npx -y @yybd/multi-mail-mcp watch`, or asking Claude to open the mail rules page, shows the rules: pause, delete, add, and what was caught lately. MCP events are in beta, so Claude Code needs `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`; the page adds that line to `~/.claude/settings.json` when you turn on a rule, and keeps a copy of the file. Rules are in `~/.multi-mail/watch.json`, and what was caught (no subject, no text) in `~/.multi-mail/watch/`.
+
 ## How it compares
 
 Checked on 2026-11-07, with star counts from that day, against web search and the [awesome-mcp-servers](https://github.com/punkpeye/awesome-mcp-servers) list. The closest alternatives were checked against their own READMEs. I couldn't find official documentation of what the built-in Claude and ChatGPT connectors can do. That information comes mostly from blog posts by competing vendors, so treat it as approximate.
@@ -237,7 +260,7 @@ HTTP environment variables: `PORT` (default 3333), `HOST` (default `127.0.0.1`),
 npm test
 ```
 
-The tests run offline, with no Google account. They cover Hebrew/UTF-8 MIME encoding, outgoing attachments and the folder guard, account selection, the tool list over stdio and HTTP, and token enforcement.
+The tests run offline, with no Google account. They cover Hebrew/UTF-8 MIME encoding, outgoing attachments and the folder guard, account selection, the tool list over stdio and HTTP, token enforcement, and the mail rules: sender checks, the approval page, and whole sessions on an invented mailbox.
 
 **Layout:**
 - `src/config.ts` — accounts and files
@@ -246,6 +269,10 @@ The tests run offline, with no Google account. They cover Hebrew/UTF-8 MIME enco
 - `src/mcp.ts` — the tools
 - `src/server.ts` / `src/http.ts` — transports
 - `src/cli.ts` — account management
+- `src/watch.ts` — mail rules, sender check, limits, following Gmail (beta)
+- `src/watch-server.ts` — the event and the tools of a waiting session
+- `src/watch-ui.ts` / `src/watch-text.ts` — the page rules are approved on
+- `src/claude-settings.ts` — the one line in Claude Code's settings
 
 ## License
 

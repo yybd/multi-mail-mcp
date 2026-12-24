@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { HOME, attachDirs, bareAddress, hasLabelScope, isOwnAddress, listAccounts, loadClientSecrets, resolveAccount, senderOf, updateTokens, type Account } from './config.js';
+import type { MailSource } from './watch.js';
 import { addressList, attachmentParts, buildMessage, extractBody, header, safeFilename, type Attachment } from './mime.js';
 
 export function oauthClient(redirectUri?: string) {
@@ -208,6 +209,46 @@ export async function listLabels(accountSel: string | undefined) {
     };
   });
 }
+
+/** What the watch looks at (watch.ts): positions in the mailbox's history, and headers without a body. */
+export const gmailSource: MailSource = {
+  async position(account) {
+    return String((await getProfile(resolveAccount(account))).historyId ?? '');
+  },
+  async added(account, since) {
+    return call(resolveAccount(account), async (api) => {
+      const ids = new Set<string>();
+      let position = since;
+      let pageToken: string | undefined;
+      do {
+        let r;
+        try {
+          r = await api.users.history.list({ userId: 'me', startHistoryId: since, historyTypes: ['messageAdded'], pageToken });
+        } catch (err: any) {
+          if (Number(err?.response?.status ?? err?.code) === 404) return undefined; // Gmail keeps about a week
+          throw err;
+        }
+        for (const h of r.data.history ?? []) for (const m of h.messagesAdded ?? []) if (m.message?.id) ids.add(m.message.id);
+        position = String(r.data.historyId ?? position);
+        pageToken = r.data.nextPageToken ?? undefined;
+      } while (pageToken);
+      return { ids: [...ids], position };
+    });
+  },
+  async meta(account, id) {
+    return call(resolveAccount(account), async (api) => {
+      try {
+        const m = await api.users.messages.get({ userId: 'me', id, format: 'metadata', metadataHeaders: ['From', 'Authentication-Results'] });
+        const all = (name: string) =>
+          (m.data.payload?.headers ?? []).filter((h) => h.name?.toLowerCase() === name).map((h) => h.value ?? '');
+        return { labels: m.data.labelIds ?? [], from: all('from'), auth: all('authentication-results') };
+      } catch (err: any) {
+        if (Number(err?.response?.status ?? err?.code) === 404) return undefined;
+        throw err;
+      }
+    });
+  },
+};
 
 export async function getProfile(acc: Account) {
   return call(acc, async (api) => (await api.users.getProfile({ userId: 'me' })).data);
