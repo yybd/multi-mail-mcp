@@ -6,9 +6,8 @@ import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const home = mkdtempSync(join(tmpdir(), 'multi-mail-test-'));
 process.env.MULTI_MAIL_HOME = home;
@@ -157,6 +156,24 @@ assert.equal(cal.isError, true);
 assert.match((cal.content as any)[0].text, /Calendar is not enabled .*--calendar/);
 await stdio.close();
 console.log('✓ stdio:', tools.length, 'tools; labels need --labels; TRASH refused; calendar needs --calendar');
+
+// --- the same server, to a client on the newer protocol revision ---
+{
+  const connect = async (versionNegotiation?: { mode: 'auto' }) => {
+    const c = new Client({ name: 'test', version: '0' }, versionNegotiation ? { versionNegotiation } : {});
+    await c.connect(new StdioClientTransport({ command: 'npx', args: ['tsx', 'src/main.ts'], env }));
+    return c;
+  };
+  const [older, newer] = await Promise.all([connect(), connect({ mode: 'auto' })]);
+  assert.equal(older.getNegotiatedProtocolVersion(), '2025-11-25');
+  assert.equal(newer.getNegotiatedProtocolVersion(), '2026-07-28');
+  assert.deepEqual((await newer.listTools()).tools, (await older.listTools()).tools);
+  assert.equal(newer.getInstructions(), older.getInstructions());
+  const ask = { name: 'list_accounts', arguments: {} };
+  assert.deepEqual((await newer.callTool(ask)).content, (await older.callTool(ask)).content);
+  await Promise.all([older.close(), newer.close()]);
+}
+console.log('✓ stdio: the same tools and answers on protocol 2025-11-25 and 2026-07-28');
 
 // --- drafts-only: the send tools are not there at all ---
 for (const how of [{ args: ['tsx', 'src/main.ts', '--drafts-only'], env }, { args: ['tsx', 'src/main.ts'], env: { ...env, MULTI_MAIL_SEND: 'off' } }]) {

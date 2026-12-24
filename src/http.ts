@@ -11,7 +11,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import express from 'express';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { buildServer } from './mcp.js';
 import { listAccounts } from './config.js';
 
@@ -55,7 +55,7 @@ app.post('/mcp', async (req, res) => {
   }
   try {
     const server = buildServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       transport.close();
       server.close();
