@@ -65,7 +65,7 @@ const gmailUrl = (account: string, id: string) =>
 export function buildServer(): McpServer {
   const canSend = sendingEnabled();
   const server = new McpServer(
-    { name: 'multi-mail', version: '0.4.0' },
+    { name: 'multi-mail', version: '0.5.0' },
     { instructions: BASE_INSTRUCTIONS + (canSend ? SEND_INSTRUCTIONS : DRAFTS_ONLY_INSTRUCTIONS) }
   );
 
