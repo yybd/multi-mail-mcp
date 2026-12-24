@@ -33,6 +33,8 @@ export interface Rule {
   sender: string;
   instructions: string;
   perDay: number;
+  /** Whether a session may read the files of a mail too. Off unless the owner ticked it. */
+  attachments?: boolean;
   enabled: boolean;
   created: string;
 }
@@ -79,7 +81,7 @@ const ADDRESS = /^[^\s@<>"(),:;\\*[\]]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 export type RuleProblem = 'project' | 'account' | 'sender' | 'instructions' | 'per_day' | 'exists';
 
-export type RuleInput = Pick<Rule, 'project' | 'account' | 'sender' | 'instructions' | 'perDay'>;
+export type RuleInput = Pick<Rule, 'project' | 'account' | 'sender' | 'instructions' | 'perDay' | 'attachments'>;
 
 export function cleanRule(r: RuleInput): RuleInput {
   return { ...r, sender: visible(r.sender).trim().toLowerCase(), instructions: visible(r.instructions).trim() };
@@ -104,6 +106,7 @@ export function addRule(r: RuleInput): Rule {
     sender: r.sender,
     instructions: r.instructions,
     perDay: r.perDay,
+    attachments: r.attachments === true,
     enabled: true,
     created: new Date().toISOString(),
   };
@@ -111,8 +114,8 @@ export function addRule(r: RuleInput): Rule {
   return rule;
 }
 
-export function setRuleEnabled(id: string, enabled: boolean): void {
-  saveRules(loadRules().map((r) => (r.id === id ? { ...r, enabled } : r)));
+export function changeRule(id: string, change: Partial<Pick<Rule, 'enabled' | 'attachments'>>): void {
+  saveRules(loadRules().map((r) => (r.id === id ? { ...r, ...change } : r)));
 }
 
 export function deleteRule(id: string): void {

@@ -18,12 +18,12 @@ import {
   MAX_PER_DAY,
   addRule,
   caught,
+  changeRule,
   cleanRule,
   deleteRule,
   isWaiting,
   loadRules,
   ruleProblem,
-  setRuleEnabled,
   type RuleInput,
 } from './watch.js';
 import { TEXTS, type Lang, type Text } from './watch-text.js';
@@ -62,7 +62,7 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:.55rem .6
 input[type=number]{width:6rem;display:block}textarea{min-height:7rem;resize:vertical}
 .risks{border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px;padding:1rem;margin:0 0 1rem}
 .risks h2{color:var(--warn)}.risks ul{margin:0;padding-inline-start:1.2rem}.risks li{margin:0 0 .6rem}
-.agree{display:flex;gap:.6rem;align-items:flex-start;font-weight:600;margin:1rem 0}.agree input{width:1.15rem;height:1.15rem;margin:.2rem 0 0;flex:none}
+.agree{display:flex;gap:.6rem;align-items:flex-start;font-weight:600;margin:1rem 0}.agree input{width:1.15rem;height:1.15rem;margin:.2rem 0 0;flex:none}.agree small{display:block;font-weight:400}
 .row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
 button{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:.5rem 1rem;cursor:pointer;min-height:2.75rem}
 button.go{background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:600;padding-inline:1.6rem}button.bad{color:var(--bad)}
@@ -184,6 +184,7 @@ class Page {
         sender: String(b.sender ?? ''),
         instructions: String(b.instructions ?? ''),
         perDay: Number(b.per_day),
+        attachments: b.attachments === 'yes',
       });
       const problem = ruleProblem(input, listAccounts().map((a) => a.email), loadRules()) ?? (b.agree === 'yes' ? undefined : 'agree');
       if (problem) return this.show(req, res.status(400), { error: problem, input });
@@ -200,10 +201,11 @@ class Page {
       this.message(req, res, 200, 'closed');
       res.on('finish', () => this.close());
     });
-    app.post(['/pause', '/resume', '/delete'], (req, res) => {
+    app.post(['/pause', '/resume', '/files-on', '/files-off', '/delete'], (req, res) => {
       const id = String(req.body.id ?? '');
       if (req.path === '/delete') deleteRule(id);
-      else setRuleEnabled(id, req.path === '/resume');
+      else if (req.path.startsWith('/files')) changeRule(id, { attachments: req.path === '/files-on' });
+      else changeRule(id, { enabled: req.path === '/resume' });
       this.back(req, res, 'changed');
     });
     app.post('/events-off', (req, res) => this.back(req, res, turnEventsOff() ? 'events_off' : 'events_off_failed'));
@@ -267,6 +269,7 @@ ${error ? `<p class="err" role="alert">${t.error[error]}</p>` : ''}
 <label class="f">${t.account}<select name="account" dir="ltr">${accounts.map((a) => `<option value="${esc(a.email)}"${a.email === input?.account ? ' selected' : ''}>${esc(a.email)}${a.alias ? ` (${esc(a.alias)})` : ''}</option>`).join('')}</select></label>
 <label class="f">${t.instructions}<textarea name="instructions" dir="auto" required maxlength="${MAX_INSTRUCTIONS}">\n${esc(input?.instructions ?? '')}</textarea></label>
 <label class="f">${t.per_day}<input type="number" name="per_day" min="1" max="${MAX_PER_DAY}" required value="${Number(input?.perDay) || DEFAULT_PER_DAY}"><small>${t.per_day_help}</small></label>
+<label class="agree"><input type="checkbox" name="attachments" value="yes" autocomplete="off"${input?.attachments ? ' checked' : ''}><span>${t.files}<small>${t.files_help}</small></span></label>
 <p><strong>${t.project}</strong><br><span class="path" dir="ltr">${esc(project)}</span></p><br>
 <div class="risks"><h2>${t.risks}</h2><ul>${t.risk.map(([head, rest]) => `<li><strong>${head}</strong> ${rest}</li>`).join('')}</ul>${
       servers.length
@@ -284,17 +287,18 @@ ${error ? `<p class="err" role="alert">${t.error[error]}</p>` : ''}
     const recent = caught().slice(0, 20);
     const list = rules.map(
       (r) => `<div class="rule"><strong dir="ltr">${esc(r.sender)}</strong> <span class="beta">${r.enabled ? t.on : t.off}</span>
-<p class="soft"><span dir="ltr">${esc(r.account)}</span> · ${t.a_day(r.perDay)}<br><span class="path" dir="ltr">${esc(r.project)}</span></p>
+<p class="soft"><span dir="ltr">${esc(r.account)}</span> · ${t.a_day(r.perDay)} · ${r.attachments ? t.files_yes : t.files_no}<br><span class="path" dir="ltr">${esc(r.project)}</span></p>
 <p class="what" dir="auto">${esc(r.instructions)}</p>
-<div class="row">${r.enabled ? button('/pause', t.pause, r.id) : button('/resume', t.resume, r.id)}${button('/delete', t.delete, r.id, 'bad')}</div></div>`
+<div class="row">${r.enabled ? button('/pause', t.pause, r.id) : button('/resume', t.resume, r.id)}${r.attachments ? button('/files-off', t.files_off, r.id) : button('/files-on', t.files_on, r.id)}${button('/delete', t.delete, r.id, 'bad')}</div></div>`
     );
+    const files = rules.length ? `<small>${t.files_risk}</small>` : '';
     const off = !rules.length && eventsInSettings() ? `<p>${t.events_off}</p>${button('/events-off', t.events_off_button)}` : '';
     const log = recent.map((c) => {
       const status = c.status === 'pushed' && !isWaiting(c) ? 'unread' : c.status;
       return `<li><span dir="ltr">${esc(c.sender)}</span> · ${t.status[status]}<br><small><time dir="ltr">${new Date(c.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</time></small></li>`;
     });
     return (
-      `<section><h2>${t.rules}</h2>${list.join('') || `<p class="soft">${t.none}</p>`}${off}</section>` +
+      `<section><h2>${t.rules}</h2>${list.join('') || `<p class="soft">${t.none}</p>`}${files}${off}</section>` +
       (log.length ? `<section><h2>${t.recent}</h2><small>${t.recent_help}</small><ul class="log">${log.join('')}</ul></section>` : '')
     );
   }
@@ -311,7 +315,7 @@ async function current(project?: string): Promise<Page> {
 
 /** Opens the page with a rule filled in, and waits for the owner. */
 export async function propose(a: { project: string; account?: string; sender: string; instructions: string }, signal: AbortSignal): Promise<Answer> {
-  const input = cleanRule({ ...a, account: resolveAccount(a.account).email, perDay: DEFAULT_PER_DAY });
+  const input = cleanRule({ ...a, account: resolveAccount(a.account).email, perDay: DEFAULT_PER_DAY, attachments: false }); // files are the owner's own choice
   const problem = ruleProblem(input, listAccounts().map((x) => x.email), loadRules());
   if (problem) throw new Error(TEXTS.en.error[problem]);
   const p = await current(a.project);

@@ -19,6 +19,11 @@ serveStdio(
       },
       meta: async (_account, id) => box().find((m) => m.id === id),
       read: async (account, id) => ({ account, ...box().find((m) => m.id === id).full }),
+      file: async (_account, id, partId) => {
+        const f = box().find((m) => m.id === id).files?.[partId];
+        if (!f) throw new Error('Attachment not found.');
+        return f;
+      },
       draft: async (c) => appendFileSync(join(home, 'drafts.jsonl'), JSON.stringify(c) + '\n'),
     },
     100

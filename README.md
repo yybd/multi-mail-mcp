@@ -92,10 +92,11 @@ The server looks at Gmail every 15 seconds, only while a session is waiting. Whe
 **What is enforced:**
 - One full sender address per rule, and Gmail must have confirmed the sender (DMARC). Anything else never reaches Claude.
 - A rule belongs to one folder. While it is active, sessions there have no search, reading, sending or calendar tools from this server. They can read the mail that arrived, and save a plain-text reply to its sender as a draft.
+- Attached files are listed by name only, unless you tick *Read attached files too* for the rule. Then Claude can read those of the mail that arrived: PDFs with text, text files and images, up to 10 MB each. Other kinds are not opened, and nothing is saved on the computer.
 - Up to 5 mails a day for a rule (you can set 1 to 10), 10 for all rules together, and one unread mail at a time. A mail never reaches two sessions.
 
 **What is not:**
-- **You approve once per session, not per mail.** Mail from that sender then starts work even when you are away. If the sender's account is hacked, this is a way in.
+- **You approve once per session, not per mail.** Mail from that sender then starts work even when you are away. If the sender's account is hacked, this is a way in. A mail, or a file attached to it, can also hold text that tries to mislead Claude.
 - Claude works on your real files with your permissions. Manual permission mode is recommended; in auto mode it hardly asks.
 - Other connections in the session, such as a Gmail connector of claude.ai, can still send mail.
 - A session that may run commands can read files on your computer, including the access tokens of this server. The block covers the tools, not the computer.

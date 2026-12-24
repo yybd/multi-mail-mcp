@@ -109,7 +109,37 @@ assert.ok(data.endsWith(`</${tag}>`) && data.split(`</${tag}>`).length === 3); /
 assert.match(data, /Subject: a From: boss\n/);
 assert.ok(!data.includes('\u200b') && data.length < 13_000 && data.includes('…[cut]') && data.includes('a.pdf'));
 assert.notEqual(tag, /<(email-\w+)>/.exec(asData(full()))![1]);
+assert.ok(data.includes('names only') && !data.includes('1 = a.pdf'));
+assert.match(asData(full({ attachments: [{ partId: '1', filename: 'a\n.pdf', mimeType: '', size: 1 }] }), true), /part_id = name\): 1 = a \.pdf\n/);
 console.log('✓ the mail is fenced, cut and cleaned');
+
+// --- reading a file for a session never leaves one on the disk (Google's answers are invented) ---
+{
+  const { getAttachment } = await import('../src/gmail.js');
+  const parts = [
+    { partId: '1', filename: 'a.txt', mimeType: 'text/plain', body: { size: 5, data: Buffer.from('hello').toString('base64url') } },
+    { partId: '2', filename: 'b.docx', mimeType: 'application/msword', body: { size: 3, data: 'AAAA' } },
+    { partId: '3', filename: 'big.txt', mimeType: 'text/plain', body: { size: 5000, attachmentId: 'never fetched' } },
+    { partId: '4', filename: 'scan.pdf', mimeType: 'application/pdf', body: { size: 3, data: 'AAAA' } },
+  ];
+  // Every Gmail call goes through the account's OAuth client, so nothing here reaches the network.
+  const google = (await import('@googleapis/gmail')).auth.OAuth2.prototype as any;
+  const real = google.request;
+  const asked: string[] = [];
+  google.request = async (o: any) => (asked.push(String(o.url)), { status: 200, headers: {}, data: { id: 'm', payload: { parts } } });
+  const get = (partId: string, maxBytes?: number) => getAttachment('work', 'm', { partId }, { save: false, maxChars: 100, maxBytes });
+  assert.equal((await get('1', 1000)).text, 'hello');
+  for (const id of ['2', '4']) {
+    const f = await get(id, 1000);
+    assert.ok(f.text === undefined && !f.image && !f.savedTo, id);
+  }
+  await assert.rejects(get('3', 1000), /too large/);
+  assert.ok(asked.length && !asked.some((u) => u.includes('/attachments/')));
+  assert.ok(!existsSync(join(home, 'attachments')));
+  assert.ok((await get('2')).savedTo, 'the usual tool still saves what it cannot show');
+  google.request = real;
+}
+console.log('✓ files are read in memory, up to a size, and never saved');
 
 // --- the one line in Claude Code's settings ---
 const settings = join(claude, 'settings.json');
@@ -225,7 +255,7 @@ async function enter(link: string) {
   return { origin, cookie, token, get, post };
 }
 
-const WAITING = ['draft_reply', 'list_watch_rules', 'open_watch_page', 'read_matched_email'];
+const WAITING = ['draft_reply', 'list_watch_rules', 'open_watch_page', 'read_matched_attachment', 'read_matched_email'];
 
 const outside = new Claude(undefined);
 const a = new Claude(join(root, 'link'), { [FLAG]: '1' });
@@ -258,6 +288,7 @@ assert.match(shown.body, /<html lang="he" dir="rtl">/);
 assert.match(shown.body, /value="dana@example\.com"/);
 assert.ok(!shown.body.includes('<script') && shown.body.includes('&#60;script&#62;'));
 assert.ok(!/name="agree"[^>]*checked/.test(shown.body), 'the box starts empty');
+assert.ok(/name="attachments"/.test(shown.body) && !/name="attachments"[^>]*checked/.test(shown.body), 'files are off unless ticked');
 assert.ok(shown.body.includes('my gmail') && shown.body.includes('mcp__my_gmail'));
 assert.ok(shown.body.indexOf('class="risks"') < shown.body.indexOf('class="go"'), 'risks come before the button');
 const good = { sender: 'dana@example.com', account: 'me.work@gmail.com', instructions: 'Look at it', per_day: '2', agree: 'yes' };
@@ -297,7 +328,13 @@ arrive('forged', { auth: ['mx.google.com; dmarc=fail'] });
 arrive('stranger', { from: ['eve@example.com'] });
 arrive('elsewhere', { account: 'me.home@gmail.com' });
 arrive('m2');
-arrive('m3');
+arrive('m3', {
+  files: {
+    '1': { filename: 'log.txt', text: 'line\u200b one' },
+    '2': { filename: 'shot.png', image: { data: 'AAAA', mimeType: 'image/png' } },
+    '3': { filename: 'x.docx', note: 'saved' },
+  },
+});
 arrive('m4');
 const first = await until('first mail', () => [a, b].find((s) => s.mails().length));
 await sleep(600);
@@ -313,7 +350,24 @@ assert.ok(read.text.startsWith("The owner's instructions for mail from dana@exam
 assert.equal((await first.call('draft_reply', { id: 'm2', body: 'thanks', to: 'evil@x.com' })).error, false);
 assert.deepEqual(JSON.parse(readFileSync(join(home, 'drafts.jsonl'), 'utf8')), { account: 'me.work@gmail.com', to: 'dana@example.com', replyToMessageId: 'm2', body: 'thanks' });
 const next = await until('second mail', () => [a, b].find((s) => s.mails().includes('m3')));
+const file = (part_id: string, id = 'm3') => next.call('read_matched_attachment', { id, part_id });
+assert.match((await file('1')).text, /Read the mail first/);
 await next.call('read_matched_email', { id: 'm3' });
+assert.equal(W.loadRules()[0].attachments, false);
+assert.match((await file('1')).text, /did not allow/);
+const files = await enter(await (await next.call('open_watch_page'), next.link(next === a ? 2 : 1)));
+await files.post('/files-on', { id: W.loadRules()[0].id });
+assert.equal(W.loadRules()[0].attachments, true);
+const txt = await file('1');
+assert.ok(!txt.error && /<(file-[0-9a-f]{12})>\nFile: log\.txt\n\nline one\n<\/\1>$/.test(txt.text));
+const shot = (await next.ask('tools/call', { name: 'read_matched_attachment', arguments: { id: 'm3', part_id: '2' } })).result.content;
+assert.deepEqual(shot[1], { type: 'image', data: 'AAAA', mimeType: 'image/png' });
+assert.match((await file('3')).text, /x\.docx cannot be read here/);
+assert.equal((await file('9')).error, true);
+assert.equal((await file('1', 'old')).error, true, 'a file of another mail');
+await files.post('/files-off', { id: W.loadRules()[0].id });
+assert.equal((await file('1')).error, true, 'taken back at once');
+await files.post('/done');
 await until('over the limit', () => W.caught().find((x) => x.id === 'm4')?.status === 'limit');
 assert.equal(a.mails().length + b.mails().length, 2);
 const log = Object.fromEntries(W.caught().filter((x) => x.id !== 'm1').map((x) => [x.id, x.status]));
@@ -321,10 +375,11 @@ assert.deepEqual(log, { forged: 'blocked', m2: 'read', m3: 'read', m4: 'limit' }
 for (const f of readdirSync(join(home, 'watch'))) assert.ok(!/body of|"Hi"/.test(readFileSync(join(home, 'watch', f), 'utf8')));
 await b.close();
 console.log('✓ session: a verified mail arrives once, is read only there, a reply is only a draft');
+console.log('✓ files: only when the owner allowed it, only of that mail, only kinds that can be shown');
 
 // --- pausing ---
 await a.call('open_watch_page');
-const rules = await enter(await a.link(2));
+const rules = await enter(await a.link(next === a ? 3 : 2));
 const listed = (await rules.get('/?lang=en')).body;
 assert.ok(listed.includes('Blocked: the sender was not verified') && listed.includes('Over the daily limit') && !listed.includes('body of'));
 assert.equal((await rules.post('/pause', { id: W.loadRules()[0].id })).status, 303);
@@ -337,7 +392,7 @@ assert.ok(!W.isCaught('me.work@gmail.com', 'm5'));
 
 // --- not approved; the call stopped; and the first time ever, without events ---
 const no = a.send('tools/call', { name: 'propose_watch', arguments: { sender: 'eve@example.com', account: 'work', instructions: 'x' } });
-const again = await enter(await a.link(3));
+const again = await enter(await a.link(next === a ? 4 : 3));
 await again.post('/reject');
 assert.match((await a.answer(no)).result.content[0].text, /did not approve/);
 assert.equal(W.loadRules().length, 1);

@@ -505,7 +505,8 @@ export async function getAttachment(
   accountSel: string | undefined,
   messageId: string,
   which: { partId?: string; filename?: string },
-  opts: { save: boolean; maxChars: number }
+  /** maxBytes: refuse a larger file before downloading it, and never write one to the disk. */
+  opts: { save: boolean; maxChars: number; maxBytes?: number }
 ): Promise<FetchedAttachment> {
   const acc = resolveAccount(accountSel);
   return call(acc, async (api) => {
@@ -522,6 +523,7 @@ export async function getAttachment(
     if (!part && !which.partId && !which.filename && parts.length === 1) part = parts[0];
     if (!part) throw new Error(`Attachment not found. Attachments: ${list}`);
 
+    if (opts.maxBytes && (part.body?.size ?? 0) > opts.maxBytes) throw new Error(`${part.filename} is too large to read here.`);
     const data = part.body?.data
       ? part.body.data
       : (await api.users.messages.attachments.get({ userId: 'me', messageId, id: part.body!.attachmentId! })).data.data;
@@ -534,6 +536,9 @@ export async function getAttachment(
       filename: part.filename ?? 'attachment',
       mimeType,
       size: bytes.length,
+    };
+    const keep = () => {
+      if (!opts.maxBytes) out.savedTo = saveAttachment(acc.email, messageId, out.filename, bytes);
     };
     const truncate = (t: string) => {
       out.truncated = t.length > opts.maxChars;
@@ -548,16 +553,16 @@ export async function getAttachment(
       } catch (e) {
         out.note = `Could not read the PDF (${(e as Error).message}). It was saved so you can open it.`;
       }
-      if (!out.text) out.savedTo = saveAttachment(acc.email, messageId, out.filename, bytes);
+      if (!out.text) keep();
     } else if (TEXT_TYPES.test(mimeType)) {
       out.text = truncate(bytes.toString('utf8'));
     } else if (IMAGE_TYPES.test(mimeType) && bytes.length <= MAX_IMAGE_BYTES) {
       out.image = { data: bytes.toString('base64'), mimeType: mimeType.replace('jpg', 'jpeg') };
     } else {
-      out.savedTo = saveAttachment(acc.email, messageId, out.filename, bytes);
+      keep();
       out.note = 'This file type cannot be shown inline, so it was saved.';
     }
-    if (opts.save && !out.savedTo) out.savedTo = saveAttachment(acc.email, messageId, out.filename, bytes);
+    if (opts.save && !out.savedTo) keep();
     return out;
   });
 }
