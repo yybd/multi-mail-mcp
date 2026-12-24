@@ -107,9 +107,19 @@ Until a project has a rule, a session there has two more tools than usual: `prop
 
 **What is not:**
 - **You approve once per session, not per mail.** Mail from that sender then starts work even when you are away. If the sender's account is hacked, this is a way in. A mail, or a file attached to it, can also hold text that tries to mislead Claude.
-- Claude works on your real files with your permissions. Manual permission mode is recommended; in auto mode it hardly asks.
+- Claude works on your real files with your permissions. Which [permission mode](#permission-modes) the session is in decides how much it asks.
 - Other connections in the session, such as a Gmail connector of claude.ai, can still send mail.
 - A session that may run commands can read files on your computer, including the access tokens of this server. The block covers the tools, not the computer.
+
+#### Permission modes
+
+| Mode | Can it wait for mail? | When a mail arrives |
+|---|---|---|
+| **Manual** (recommended) | yes | Claude Code asks before edits and most commands, so work may stop until you are back |
+| **auto** | yes | Claude works almost without asking, even when you are away |
+| `bypassPermissions`, `dontAsk` | no, Claude Code does not allow subscribing | nothing arrives; the mail stays in Gmail, and the rule still keeps the usual tools off |
+
+⚠️ Do not switch a session that is already waiting to `bypassPermissions`. A subscription can outlive a change of mode, and there nothing asks you before Claude acts on a mail.
 
 `npx -y @yybd/multi-mail-mcp watch`, or asking Claude to open the mail rules page, shows the rules: pause, delete, add, and what was caught lately. MCP events are in beta, so Claude Code needs `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`; the page adds that line to `~/.claude/settings.json` when you turn on a rule, and keeps a copy of the file. Rules are in `~/.multi-mail/watch.json`, and what was caught (no subject, no text) in `~/.multi-mail/watch/`.
 
