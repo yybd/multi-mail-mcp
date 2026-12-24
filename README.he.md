@@ -14,6 +14,8 @@
 - **stdio** (`dist/server.js`) — ל-Claude Desktop ול-Claude Code, רץ מקומית.
 - **Streamable HTTP** (`dist/http.js`) — ל-ChatGPT (ולכל לקוח שמתחבר ב-URL), מוגן בטוקן.
 
+מגרסה 0.5.0 השרת ב-stdio תומך גם בגרסה 2026-07-28 של פרוטוקול MCP. לקוחות עם גרסה קודמת עובדים כמו קודם, בשני המצבים.
+
 **אתר:** [עמוד הפרויקט ב-bdtech.app](https://www.bdtech.app/open-source/multi-mail?utm_source=github) (באנגלית)
 
 **מאמר:** הסיפור שמאחוריו, עם ההשוואה והדוגמאות: **[שרת MCP אחד לכל חשבונות ה-Gmail, ב-Claude וב-ChatGPT](https://www.bdtech.app/he/blog/multi-mail?utm_source=github)**.
@@ -36,7 +38,7 @@
 | `list_events` | אירועי יומן בין שני זמנים, בכל היומנים שמוצגים ב-Google Calendar, לחשבון אחד או לכולם. רק בחשבונות שחוברו עם `--calendar` |
 | `find_free_time` | חלונות פנויים באורך מבוקש בשעות העבודה, בבדיקה מול כל היומנים של כל החשבונות שהיומן מופעל בהם |
 | `create_event` | יוצר אירוע ביומן שלך בלבד. אף אחד לא מוזמן ולא נשלח שום מייל |
-| `search` / `fetch` | הצורה ש-ChatGPT מצפה לה (connectors, deep research) — מחפש בכל התיבות |
+| `search` / `fetch` | חיפוש בכל התיבות וקריאת הודעה אחת, בצורה ש-ChatGPT מצפה לה |
 
 בכל כלי הפרמטר `account` מקבל כתובת מלאה, כינוי (`work`), או את החלק שלפני ה-@. כשיש רק חשבון אחד אפשר להשמיט אותו; `MULTI_MAIL_DEFAULT` קובע ברירת מחדל.
 תשובה (`reply_to_message_id`) נכנסת לשרשור הנכון וממלאת לבד נמען ונושא; `reply_all` מוסיף את כל הנמענים המקוריים.
@@ -51,7 +53,7 @@
 
 צירוף קבצים **כבוי עד שמגדירים מאילו תיקיות מותר לצרף**, כדי שמייל שהמודל קרא לא יוכל לגרום לו לשלוח החוצה קובץ כלשהו מהמחשב:
 
-- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (תיקיות מופרדות ב-`:`), או
+- `MULTI_MAIL_ATTACH_DIRS=/path/one:/path/two` (תיקיות מופרדות ב-`:`, ולכן לא מתאים לנתיבי Windows כמו `C:\…`; שם משתמשים בקובץ), או
 - `"attach_dirs": ["/path/one", "/path/two"]` בקובץ `~/.multi-mail/config.json` (נקרא בכל קריאה, אין צורך באתחול; כשמוגדרים שניהם, משתנה הסביבה קובע).
 
 קובץ מתקבל רק אם הוא קובץ רגיל בתוך אחת התיקיות האלה, אחרי פענוח קישורים סימבוליים ו-`..`. המגבלה של Gmail, 25 MB לכל הקבצים יחד, נבדקת לפני שמשהו עולה. גם במצב "טיוטות בלבד" אפשר לצרף קבצים לטיוטות. `list_accounts` מציג את התיקיות המותרות.
@@ -72,13 +74,21 @@ claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp --drafts-only
 
 ## מייל שמפעיל את Claude (בטא)
 
-סשן של Claude Code פתוח בפרויקט. מגיע מייל משולח שאישרת, והסשן מתעורר, קורא אותו ומתחיל לעבוד. נדרשים macOS או Linux, ‏Claude Code עדכני (2.1.345 ומעלה) ו-stdio. בשרת ה-HTTP זה לא קיים. עד שמאשרים כלל, זה כבוי.
+סשן של Claude Code פתוח בפרויקט. מגיע מייל משולח שאישרת, והסשן מתעורר, קורא אותו ומתחיל לעבוד. עד שמאשרים כלל, זה כבוי.
+
+**מה צריך:**
+- ‏macOS או Linux, והשרת הזה ב-stdio. בשרת ה-HTTP זה לא קיים.
+- ‏Claude Code ‏2.1.345 ומעלה, מחובר לחשבון claude.ai במנוי Pro, ‏Max או Ultra. זה נשען על [אירועי MCP](https://code.claude.com/docs/en/mcp#mcp-events), יכולת של Claude Code בבטא פומבית שעשויה להשתנות.
+- מצב הרשאות שמאפשר להירשם לאירועים: לא `bypassPermissions` ולא `dontAsk`.
+- התיעוד של Claude Code מדבר על סשן בטרמינל. בזמן הכתיבה זה עבד גם בלשונית Code של אפליקציית Claude במחשב.
 
 1. בתוך הפרויקט אומרים ל-Claude מה רוצים: *"כשמגיע מייל מ-dana@example.com לחשבון work, בדוק אם זו תקלה והצע תיקון"*.
 2. נפתח עמוד בדפדפן עם שדות מלאים. קוראים את הסיכונים, מתקנים אם צריך, מסמנים ולוחצים **הפעל**. Claude לא יכול לעשות את זה במקומך.
 3. ‏Claude מבקש אישור אחד כדי להתחיל לחכות. בסשן חדש באותו פרויקט מספיק לומר *"תחכה למיילים"*.
 
-השרת בודק את Gmail כל 15 שניות, רק כשסשן מחכה. כשהסשן סגור לא קורה כלום, ומיילים שהגיעו בינתיים נשארים ב-Gmail.
+השרת בודק את Gmail כל 15 שניות, רק כשסשן מחכה. כשהסשן סגור לא קורה כלום, ומיילים שהגיעו בינתיים נשארים ב-Gmail. גם `/clear` מפסיק את ההמתנה, ואז אומרים שוב *"תחכה למיילים"*. אחרי 20 תגובות לאירועים בלי הודעה ממך Claude Code מפסיק להגיב, וכל הודעה ממך מחזירה אותו.
+
+כל עוד אין כלל בפרויקט, לסשן שם יש שני כלים נוספים: `propose_watch`, שממלא את העמוד, ו-`open_watch_page`, שפותח אותו. אם Claude לא מוצא אירוע להירשם אליו, בודקים את הרשימה למעלה, מגדירים `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` ופותחים סשן חדש.
 
 **מה נאכף:**
 - כתובת שולח מלאה אחת לכל כלל, ו-Gmail חייב לאשר את השולח (DMARC). כל מייל אחר לא מגיע ל-Claude.
@@ -164,7 +174,7 @@ git clone https://github.com/yybd/multi-mail-mcp.git multi-mail && cd multi-mail
 5. **Client:** ב-**Clients** ללחוץ **Create client**, לבחור את הסוג **Desktop app**, לתת שם וללחוץ **Create**. מיד אחר כך ללחוץ **Download JSON**, כי ה-secret מוצג במלואו רק בחלון הזה. לשמור את הקובץ כך:
 
 ```bash
-mkdir -p ~/.multi-mail && mv ~/Downloads/client_secret_*.json ~/.multi-mail/credentials.json
+mkdir -p ~/.multi-mail && mv ~/Downloads/client_secret_*.json ~/.multi-mail/credentials.json && chmod 600 ~/.multi-mail/credentials.json
 ```
 
 ### 2. חיבור התיבות
@@ -181,7 +191,7 @@ npx -y @yybd/multi-mail-mcp add --alias home
 - תופיע אזהרת **"Google hasn't verified this app"**. זה צפוי, כי זו האפליקציה שלך. ממשיכים ב-**Advanced** ואז **Go to multi-mail (unsafe)**.
 - במסך ההרשאות מסמנים את **כל** התיבות. אם אחת חסרה, ה-CLI יעצור ויגיד איזו.
 
-ניהול: `npx -y @yybd/multi-mail-mcp list` · `check` (בודק שכל החשבונות עדיין מורשים) · `alias <account> <name>` · `from <account> <address>` (הכתובת שממנה יוצאים המיילים של החשבון; חייבת להיות מאומתת ב‑Gmail תחת "שליחת דואר בתור") · `remove <account>`.
+ניהול: `npx -y @yybd/multi-mail-mcp list` · `check` (בודק שכל החשבונות עדיין מורשים) · `alias <account> <name>` · `from <account> <address>` (הכתובת שממנה יוצאים המיילים של החשבון; חייבת להיות מאומתת ב‑Gmail תחת "שליחת דואר בתור"; בלי כתובת, הפקודה מציגה את הכתובות האפשריות) · `remove <account>`.
 
 יומן: `add <account> --calendar` מחבר את החשבון מחדש עם Google Calendar. לשם כך צריך להפעיל את **Google Calendar API** באותו פרויקט שבו מופעל Gmail API (שלב 2 בהגדרת ה-OAuth). אפשר לשלב דגלים, למשל `add work --labels --calendar`.
 
@@ -204,7 +214,7 @@ claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp
 
 ### Claude Desktop
 
-ב-`~/Library/Application Support/Claude/claude_desktop_config.json`:
+ב-`~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) או ב-`%APPDATA%\Claude\claude_desktop_config.json` (Windows):
 
 ```json
 {
@@ -221,7 +231,9 @@ claude mcp add multi-mail -s user -- npx -y @yybd/multi-mail-mcp
 
 ### ChatGPT
 
-ChatGPT מתחבר רק לשרת מרוחק ב-HTTPS, לכן מריצים את מצב ה-HTTP ופותחים אליו מנהרה.
+לפי OpenAI, אפשר לחבר שרת MCP משלך ב-**ChatGPT Business וב-Enterprise/Edu, ובאתר בלבד** ([המדריך שלהם](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt), נקרא ב-2026-12-24). ב-Business, מנהל או בעלים מוסיף את השרת.
+
+ChatGPT לא מתחבר ישירות לשרת מקומי, לכן מריצים את מצב ה-HTTP ופותחים אליו מנהרה.
 
 ```bash
 npx -y @yybd/multi-mail-mcp token
@@ -235,9 +247,12 @@ MCP_AUTH_TOKEN=<הטוקן> npx -y @yybd/multi-mail-mcp http
 cloudflared tunnel --url http://127.0.0.1:3333
 ```
 
-(או `ngrok http 3333`.) ב-ChatGPT: **Settings → Apps & Connectors → Advanced → Developer mode** → **Create** →
-- URL: `https://<הכתובת-מהמנהרה>/mcp?api_key=<הטוקן>`
+(או `ngrok http 3333`.) ב-ChatGPT נכנסים ל-[Plugins](https://chatgpt.com/plugins), לוחצים על כפתור הפלוס ואז על **Add custom MCP server**, וממלאים:
+- Name: ‏`multi-mail`.
+- Server URL, תחת **Connection**: `https://<הכתובת-מהמנהרה>/mcp?api_key=<הטוקן>`
 - Authentication: **No authentication** (הטוקן כבר ב-URL).
+
+מסמנים **I understand and want to continue**, לוחצים **Create as a plugin** ומתקינים את ה-plugin. כבר לא צריך להפעיל Developer mode.
 
 השרת מאזין רק ל-`127.0.0.1` ולא יעלה בלי `MCP_AUTH_TOKEN` של 24 תווים לפחות. לקוחות שיודעים לשלוח כותרות יכולים להשתמש ב-`Authorization: Bearer <token>` במקום ב-`api_key`.
 ⚠️ מי שיש לו את ה-URL המלא יכול לקרוא ולשלוח מהתיבות שלך — שמור עליו כמו על סיסמה, והחלף טוקן (פקודת `token`) אם דלף.
@@ -252,7 +267,7 @@ npm test
 
 בדיקות לא מקוונות (בלי חשבון גוגל): קידוד MIME בעברית, קבצים מצורפים ושמירת התיקיות, בחירת חשבון, רשימת הכלים ב-stdio וב-HTTP, אכיפת הטוקן, וכללי המייל: אימות שולח, עמוד האישור, וסשנים שלמים על תיבה מומצאת.
 
-מבנה: `src/config.ts` (חשבונות וקבצים) · `src/gmail.ts` (קריאות ל-Gmail) · `src/mime.ts` (בניית/פענוח הודעות) · `src/mcp.ts` (הכלים) · `src/server.ts` / `src/http.ts` (תעבורה) · `src/cli.ts` (ניהול חשבונות) · `src/watch.ts` (כללי מייל ומעקב, בטא) · `src/watch-server.ts` (האירוע והכלים של סשן שמחכה) · `src/watch-ui.ts` / `src/watch-text.ts` (עמוד האישור) · `src/claude-settings.ts` (השורה בהגדרות של Claude Code).
+מבנה: `src/config.ts` (חשבונות וקבצים) · `src/gmail.ts` (קריאות ל-Gmail) · `src/mime.ts` (בניית/פענוח הודעות) · `src/mcp.ts` (הכלים) · `src/server.ts` / `src/http.ts` (תעבורה) · `src/cli.ts` (ניהול חשבונות) · `src/watch.ts` (כללי מייל ומעקב, בטא) · `src/watch-server.ts` (האירוע והכלים של סשן שמחכה) · `src/watch-ui.ts` / `src/watch-text.ts` / `src/watch-style.ts` (עמוד האישור) · `src/claude-settings.ts` (השורה בהגדרות של Claude Code).
 
 ## רישיון
 

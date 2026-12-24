@@ -76,7 +76,7 @@ export interface SessionOptions {
 export function buildServer(session?: SessionOptions): McpServer {
   const canSend = sendingEnabled();
   const server = new McpServer(
-    { name: 'multi-mail', version: '0.4.0' },
+    { name: 'multi-mail', version: '0.6.0' },
     {
       instructions: session?.instructions ?? BASE_INSTRUCTIONS + (canSend ? SEND_INSTRUCTIONS : DRAFTS_ONLY_INSTRUCTIONS),
       ...(session ? { extensions: session.extensions } : {}),
