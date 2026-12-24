@@ -101,7 +101,7 @@ Until a project has a rule, a session there has two more tools than usual: `prop
 
 **What is enforced:**
 - One full sender address per rule, and Gmail must have confirmed the sender (DMARC). Anything else never reaches Claude.
-- A rule belongs to one folder. While it is active, sessions there have no search, reading, sending or calendar tools from this server. They can read the mail that arrived, and save a plain-text reply to its sender as a draft.
+- A rule belongs to one folder. While it is active, sessions there have no search, reading, sending or calendar tools from this server. They can read the mail that arrived, and save a plain-text reply to its sender as a draft. Ask Claude for anything else in the mailbox, and it tells you why the tools are off and how to get them back.
 - Attached files are listed by name only, unless you tick *Read attachments too* for the rule. Then Claude can read those of the mail that arrived: PDFs with text, text files and images, up to 10 MB each. Other kinds are not opened, and nothing is saved on the computer.
 - Up to 5 mails a day for a rule (you can set 1 to 10), 10 for all rules together, and one unread mail at a time. A mail never reaches two sessions.
 

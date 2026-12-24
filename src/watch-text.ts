@@ -27,7 +27,7 @@ const en = {
   risk: [
     ['An email starts work without asking you.', 'You approve once, when a session starts waiting for mail. After that, every email from this sender (up to the daily limit) goes straight to Claude without asking, even when nobody is at the computer.'],
     ['An email can try to mislead Claude.', 'A verified sender can be hacked or forward text from someone else. The email is marked as information, but that is not a guarantee. An attachment can do the same, and it is harder to notice.'],
-    ['Claude works on your real files, with your permissions.', 'Manual mode is recommended: Claude Code asks before making edits and running most commands. In auto mode, it hardly asks. multi&#8209;mail cannot tell which mode the session is in.'],
+    ['Claude works on your real files, with your permissions.', 'Manual mode is recommended: Claude Code asks before making edits and running most commands. In auto mode, it hardly asks. Do not switch a session that waits for mail to bypassPermissions: nothing asks you there. multi&#8209;mail cannot tell which mode the session is in.'],
     ['Other connections can still send mail.', 'While a rule is active, multi&#8209;mail itself cannot send or search in this project. A Gmail connector from claude.ai, or another server, can.'],
     ['A session allowed to run commands can get around the block.', 'It can read files on this computer, including the one that gives access to your mail. The block covers the tools, not the computer.'],
   ],
@@ -106,7 +106,7 @@ const he: Text = {
   risk: [
     ['מייל מתחיל עבודה בלי לשאול אותך.', 'אתה מאשר פעם אחת, כשסשן מתחיל לחכות למיילים. אחר כך כל מייל מהשולח הזה, עד המגבלה היומית, מגיע ישר ל-Claude בלי לשאול אותך, גם כשאף אחד לא ליד המחשב.'],
     ['מייל יכול לנסות להטעות את Claude.', 'אפשר לפרוץ גם לחשבון של שולח מאומת, והוא יכול גם להעביר טקסט שכתב מישהו אחר. המייל מסומן כמידע, אבל זו לא ערובה. גם קובץ מצורף יכול להטעות, ושם קשה יותר לשים לב.'],
-    ['Claude עובד על הקבצים האמיתיים, עם ההרשאות שלך.', 'מומלץ לעבוד במצב Manual, שבו Claude Code שואל לפני עריכות ורוב הפקודות. במצב auto הוא כמעט לא שואל. multi&#8209;mail לא יכול לדעת באיזה מצב הסשן.'],
+    ['Claude עובד על הקבצים האמיתיים, עם ההרשאות שלך.', 'מומלץ לעבוד במצב Manual, שבו Claude Code שואל לפני עריכות ורוב הפקודות. במצב auto הוא כמעט לא שואל. אל תעבור ל-bypassPermissions בסשן שמחכה למיילים: שם שום דבר לא שואל אותך. multi&#8209;mail לא יכול לדעת באיזה מצב הסשן.'],
     ['חיבורים אחרים עדיין יכולים לשלוח מייל.', 'כל עוד יש כלל פעיל, multi&#8209;mail עצמו לא יכול לשלוח או לחפש בפרויקט הזה. חיבור Gmail של claude.ai, או שרת אחר, כן יכולים.'],
     ['סשן שמותר לו להריץ פקודות יכול לעקוף את החסימה.', 'הוא יכול לקרוא קבצים במחשב, כולל הקובץ שנותן גישה למייל שלך. החסימה חלה על הכלים, לא על המחשב.'],
   ],

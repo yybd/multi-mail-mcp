@@ -255,7 +255,7 @@ async function enter(link: string) {
   return { origin, cookie, token, get, post };
 }
 
-const WAITING = ['draft_reply', 'list_watch_rules', 'open_watch_page', 'read_matched_attachment', 'read_matched_email'];
+const WAITING = ['draft_reply', 'list_watch_rules', 'open_watch_page', 'read_matched_attachment', 'read_matched_email', 'why_mail_is_off'];
 
 const outside = new Claude(undefined);
 const a = new Claude(join(root, 'link'), { [FLAG]: '1' });
@@ -316,6 +316,9 @@ assert.deepEqual(await a.tools(), WAITING);
 for (const name of ['send_email', 'search_emails', 'read_email', 'create_draft', 'fetch', 'propose_watch']) {
   assert.equal((await a.call(name, { to: 'a@b.com', subject: 's', body: 'b', message_id: 'old', id: 'work:old', sender: 'x@y.com', instructions: 'x' })).error, true, name);
 }
+const why = await a.call('why_mail_is_off', {});
+assert.ok(!why.error && why.text.includes('on purpose') && why.text.includes('dana@example.com') && why.text.includes('another project folder') && why.text.includes('open_watch_page'));
+console.log('  a disabled tool answers:', (await a.call('send_email', { to: 'a@b.com', subject: 's', body: 'b' })).text);
 assert.equal((await other.tools()).length, USUAL + 2, 'another folder is not affected');
 assert.ok((await other.subscribe()).error);
 const b = new Claude(project, { [FLAG]: '1' });
@@ -418,6 +421,7 @@ console.log('✓ pausing gives the tools back; a refusal saves nothing; events a
 writeFileSync(join(home, 'watch.json'), '{ broken');
 const broken = new Claude(project, { [FLAG]: '1' });
 assert.deepEqual(await broken.tools(), WAITING, 'rules that cannot be read never bring the sending tools back');
+assert.ok((await broken.call('why_mail_is_off', {})).text.includes('cannot be read'));
 await broken.close();
 console.log('✓ a damaged rules file keeps the mail tools off');
 console.log('\nall watch tests passed');
